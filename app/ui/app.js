@@ -96,12 +96,14 @@ const ICON = {
   logic: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7DE0A4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h6a5 5 0 0 1 0 10H4zM15 12h5"/></svg>',
 };
 
-function toast(msg, bad = false) {
+/** `ok` marks a result worth seeing (an upload): green and shown longer (#34). */
+function toast(msg, bad = false, ok = false) {
   const t = $('#toast');
   t.textContent = msg;
-  t.className = 'toast show' + (bad ? ' bad' : '');
+  const kind = bad ? ' bad' : ok ? ' ok' : '';
+  t.className = 'toast show' + kind;
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.className = 'toast' + (bad ? ' bad' : '')), bad ? 6000 : 2500);
+  toast.timer = setTimeout(() => (t.className = 'toast' + kind), bad ? 6000 : ok ? 6000 : 2500);
 }
 
 function errText(e) {
@@ -1449,6 +1451,7 @@ function uploadHtml() {
             </div></label>
         </div>
         <div class="steps">${steps}</div>
+        <div class="phase muted" id="up-phase">${esc(phaseText(m))}</div>
         <pre class="log" id="log">${esc(m.log || 'The compiler output appears here.')}</pre>
       </div>
       <div class="modal-foot">
@@ -1460,6 +1463,21 @@ function uploadHtml() {
     </div>`;
 }
 
+/** What is happening now and for how long, below the steps (#34). */
+function phaseText(m) {
+  const secs = (t) => { const s = Math.max(0, Math.round(t / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  if (m.running) return `${m.phase || 'Starting'}… ${secs(Date.now() - m.phaseStart)} (total ${secs(Date.now() - m.started)})`;
+  if (m.result === 'ok') return `${m.withUpload ? 'Uploaded' : 'Compiled'} at ${m.doneAt.toLocaleTimeString()} in ${secs(m.doneAt - m.started)}`;
+  if (m.result === 'fail') return `Failed after ${secs(m.doneAt - m.started)}`;
+  return '';
+}
+
+function setPhase(m, phase) {
+  if (m.phase === phase) return;
+  m.phase = phase;
+  m.phaseStart = Date.now();
+}
+
 async function runUpload(withUpload) {
   const m = state.modal;
   m.running = true;
@@ -1467,16 +1485,31 @@ async function runUpload(withUpload) {
   m.log = '';
   m.step = 0;
   m.result = null;
+  m.started = Date.now();
+  m.phase = '';
+  setPhase(m, 'Generating');
   if (withUpload) state.layout.board.port = m.port;
   renderModal();
+  const tick = setInterval(() => { const el = $('#up-phase'); if (el && state.modal === m) el.textContent = phaseText(m); }, 1000);
+  const unBoard = await listen('board-detected', (ev) => {
+    // The bootloader check found another board type: keep it in the layout
+    state.layout.board.fqbn = String(ev.payload);
+    setDirty(true);
+  });
   m.unlisten = await listen('build-log', (ev) => {
     const line = String(ev.payload);
     m.log += line + '\n';
     if (m.step < 1) m.step = 1;
-    if (/Sketch uses|Der Sketch verwendet/.test(line) && withUpload) m.step = 2;
+    if (/^› Checking which bootloader/.test(line)) setPhase(m, 'Checking the Arduino');
+    else if (/^› arduino-cli /.test(line)) setPhase(m, 'Compiling');
+    if (/Sketch uses|Der Sketch verwendet/.test(line) && withUpload) { m.step = 2; setPhase(m, 'Uploading'); }
+    const attempt = line.match(/attempt (\d+) of (\d+)/);
+    if (attempt) setPhase(m, `Uploading: the Arduino does not answer (attempt ${attempt[1]} of ${attempt[2]})`);
     if (state.modal === m) {
       const lg = $('#log');
       if (lg) { lg.textContent = m.log; lg.scrollTop = lg.scrollHeight; }
+      const ph = $('#up-phase');
+      if (ph) ph.textContent = phaseText(m);
       document.querySelectorAll('.step').forEach((s, i) => { s.className = 'step ' + (m.step > i ? 'done' : m.step === i ? 'active' : ''); });
     }
   });
@@ -1485,13 +1518,16 @@ async function runUpload(withUpload) {
     m.result = 'ok';
     m.step = withUpload ? 3 : 2;
     m.log += withUpload ? '\n✓ Uploaded. The LEDs should start within a few seconds.\n' : '\n✓ Compiled without errors.\n';
-    toast(withUpload ? 'Uploaded to the Arduino' : 'Compiled');
+    toast(withUpload ? '✓ Uploaded to the Arduino' : '✓ Compiled', false, true);
   } catch (e) {
     m.result = 'fail';
     m.log += '\n✕ ' + errText(e) + '\n';
     ARDUINO = null; // something may have changed: check again next time
   }
+  m.doneAt = new Date();
   m.running = false;
+  clearInterval(tick);
+  unBoard();
   m.unlisten?.();
   m.unlisten = null;
   if (state.modal === m) renderModal();
