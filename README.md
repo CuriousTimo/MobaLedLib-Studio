@@ -113,7 +113,6 @@ Rows that use one of these features are reported as an error instead of producin
 | Feature of the Excel tool | Status |
 |---|---|
 | Return messages (`RM …`) in the address column (variables and switches as address are supported) | missing |
-| `Mainboard_LED()` | missing |
 | Including other sheets (`include()`) | missing |
 | Multiplexer dialog and `Multiplexer…` macros | missing |
 | `LED_to_Var()` | missing |

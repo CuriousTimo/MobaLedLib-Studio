@@ -427,11 +427,10 @@ fn is_refused(row: &Row) -> bool {
 
 fn unsupported_feature(row: &Row) -> Option<String> {
     let text = &row.macro_text;
-    let checks: [(&str, &str); 8] = [
+    let checks: [(&str, &str); 7] = [
         ("include(", "Including other sheets (include)"),
         ("LED_to_Var(", "LED_to_Var"),
         ("SOUND_CHANNEL_DEFINITON(", "Serial sound channels"),
-        ("Mainboard_LED(", "Mainboard_LED"),
         ("Multiplexer", "Multiplexer"),
         ("Set_LED_OutpPinLst(", "Set_LED_OutpPinLst"),
         ("#define ENABLE_STORE_STATUS", "ENABLE_STORE_STATUS"),
@@ -1387,6 +1386,34 @@ impl<'a> Gen<'a> {
         }
     }
 
+    /// `Mainboard_LED(MB_LED, InCh)` becomes `#define Mainboard_LED<n> <InCh>`, which the sketch reads
+    /// (`Proc_Special_Functions` and `Do_Replace_Sym_Pin_Name`, M06_Write_Header.bas). A pin name such
+    /// as D4 or A3 is first turned into its LED number.
+    fn mainboard_led(&mut self, r: usize, cmd: &str) -> Option<String> {
+        const NR_STR: &str = "D2 D3 D4 D5 A3 A2 A1 D7 D8 D9 D10 D11 D12 D13 A4 A5 A0";
+        const PIN_NR: &str = "0  1  2  3  4  5  6  7  8  9  10  11  12  13  14 15 16";
+        let pin = cmd["Mainboard_LED(".len()..].split(',').next().unwrap_or("").to_string();
+        if (pin == "4" || pin == "D4") && self.pin_a3_is_used() {
+            self.err(r, self.tr(t::MAINBOARD_LED4_A3));
+            return None;
+        }
+        let mut cmd = cmd.to_string();
+        if pin == "13" || pin == "D13" {
+            // The heartbeat LED moves to A3, because pin 13 is used for this LED
+            cmd += &format!(
+                "{NL}  #undef  LED_HEARTBEAT_PIN  /* Use the heartbeat LED at pin A3 */{NL}  #define LED_HEARTBEAT_PIN A3{}",
+                " ".repeat(79)
+            );
+        }
+        let names: Vec<&str> = NR_STR.split(' ').collect();
+        let pin_nr = PIN_NR.replace("  ", " ");
+        let numbers: Vec<&str> = pin_nr.split(' ').collect();
+        if let Some(i) = names.iter().position(|n| *n == pin) {
+            cmd = cmd.replace(&format!("({},", names[i]), &format!("({},", numbers[i]));
+        }
+        Some(cmd.replace("Mainboard_LED(", "#define Mainboard_LED").replace(',', " ").replace(')', ""))
+    }
+
     fn activate_day_and_night_timer(&mut self, cmd: &str) {
         let inner = cmd.replace("DayAndNightTimer(", "").replace(')', "");
         let args: Vec<&str> = inner.trim().split(',').collect();
@@ -1452,6 +1479,9 @@ impl<'a> Gen<'a> {
                 }
                 cmd = cmd.replace("#LocInCh", &format!("LOC_INCH{}", self.loc_in_ch_nr));
                 inc_loc_in_ch = true;
+            }
+            if cmd.starts_with("Mainboard_LED(") {
+                cmd = self.mainboard_led(r, &cmd)?;
             }
             if cmd.starts_with("DayAndNightTimer(") {
                 self.activate_day_and_night_timer(&cmd);
@@ -2769,6 +2799,48 @@ mod tests {
             .any(
                 |w| w.message.contains("Error: The variable 'LOC_INCH3' in line 2 is not defined") && w.row == Some(1)
             ));
+    }
+
+    // ---- Mainboard_LED (M06_Write_Header.bas: Proc_Special_Functions, Do_Replace_Sym_Pin_Name)
+
+    fn mainboard(address: &str, macro_text: &str) -> Row {
+        Row { leds: String::new(), ..row(address, macro_text) }
+    }
+
+    #[test]
+    fn mainboard_led_becomes_a_define() {
+        let g = gen(vec![mainboard("1", "Mainboard_LED(1, #InCh)")]).unwrap();
+        let line = g.header.lines().find(|l| l.starts_with("  #define Mainboard_LED")).unwrap();
+        // In Config[] the input is the channel number, like every #InCh there
+        assert!(line.starts_with("  #define Mainboard_LED1  0 "), "{line}");
+        assert!(!g.header.contains("LED_HEARTBEAT_PIN"));
+    }
+
+    #[test]
+    fn mainboard_led_pin_names_become_numbers() {
+        let g = gen(vec![mainboard("1", "Mainboard_LED(A2, #InCh)")]).unwrap();
+        assert!(g.header.contains("  #define Mainboard_LED5  0 "), "{}", g.header);
+        let g = gen(vec![mainboard("1", "Mainboard_LED(D10, #InCh)")]).unwrap();
+        assert!(g.header.contains("  #define Mainboard_LED10  0 "));
+    }
+
+    #[test]
+    fn mainboard_led_4_needs_a_free_a3() {
+        // SwitchB uses the CD4017 reset pin A3, which is also the pin of mainboard LED 4
+        let e = gen(vec![row("SwitchB1", "Blink(#LED, #InCh, 1 Sec)"), mainboard("1", "Mainboard_LED(4, #InCh)")])
+            .unwrap_err();
+        assert!(e.errors.iter().any(|d| d.message.contains("mainboard LED 4") && d.row == Some(2)), "{:?}", e.errors);
+        assert!(gen(vec![mainboard("1", "Mainboard_LED(4, #InCh)")]).is_ok());
+    }
+
+    #[test]
+    fn mainboard_led_13_moves_the_heartbeat_to_a3() {
+        let g = gen(vec![mainboard("1", "Mainboard_LED(D13, #InCh)")]).unwrap();
+        let want = format!(
+            "  #define Mainboard_LED13  0\r\n  #undef  LED_HEARTBEAT_PIN  /* Use the heartbeat LED at pin A3 */\r\n  #define LED_HEARTBEAT_PIN A3{}",
+            " ".repeat(79)
+        );
+        assert!(g.header.contains(&want), "{}", g.header);
     }
 
     #[test]
