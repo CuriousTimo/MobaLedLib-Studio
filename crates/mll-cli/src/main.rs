@@ -12,7 +12,7 @@ use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 use mll_core::codegen::{self, GenOptions};
-use mll_core::{pgf, Catalog, Layout};
+use mll_core::{pgf, proggen_json, Catalog, Layout};
 
 fn load_layout(path: &Path) -> Result<Layout> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
@@ -20,7 +20,12 @@ fn load_layout(path: &Path) -> Result<Layout> {
     if is_pgf(path) {
         Ok(pgf::import(&bytes, &name)?)
     } else {
-        Ok(Layout::from_json(&String::from_utf8(bytes)?)?)
+        let text = String::from_utf8(bytes)?;
+        if proggen_json::is_proggen_json(&text) {
+            Ok(proggen_json::import(&text, &name)?)
+        } else {
+            Ok(Layout::from_json(&text)?)
+        }
     }
 }
 
