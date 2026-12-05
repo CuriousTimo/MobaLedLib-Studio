@@ -42,9 +42,82 @@ pub struct Port {
     pub fqbn: String,
 }
 
+/// The PATH as it is now. On Windows a running program keeps the PATH it was started with, so a
+/// folder added to PATH afterwards is only found after a restart (#29): read the current user and
+/// system PATH from the registry instead.
+#[cfg(windows)]
+fn current_path() -> Option<std::ffi::OsString> {
+    let mut parts: Vec<String> = Vec::new();
+    for key in [r"HKCU\Environment", r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment"] {
+        let mut cmd = Command::new("reg");
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        let Ok(out) = cmd.args(["query", key, "/v", "Path"]).output() else { continue };
+        if let Some(value) = reg_path_value(&String::from_utf8_lossy(&out.stdout)) {
+            parts.push(expand_env(&value));
+        }
+    }
+    // The system part first, as Windows builds PATH; the PATH of this process last
+    parts.reverse();
+    if let Some(p) = std::env::var_os("PATH") {
+        parts.push(p.to_string_lossy().into_owned());
+    }
+    (!parts.is_empty()).then(|| parts.join(";").into())
+}
+
+#[cfg(not(windows))]
+fn current_path() -> Option<std::ffi::OsString> {
+    std::env::var_os("PATH")
+}
+
+/// The value of `Path` in the output of `reg query <key> /v Path`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn reg_path_value(out: &str) -> Option<String> {
+    out.lines().find_map(|l| {
+        let l = l.trim();
+        if !l.to_ascii_lowercase().starts_with("path ") {
+            return None;
+        }
+        let i = l.find("REG_")?;
+        let rest = &l[i..];
+        let value = rest[rest.find(char::is_whitespace)?..].trim();
+        (!value.is_empty()).then(|| value.to_string())
+    })
+}
+
+/// Expands `%NAME%` with the environment of this process (REG_EXPAND_SZ values).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn expand_env(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(a) = rest.find('%') {
+        out.push_str(&rest[..a]);
+        let after = &rest[a + 1..];
+        match after.find('%') {
+            Some(b) if b > 0 => {
+                let name = &after[..b];
+                match std::env::var(name) {
+                    Ok(v) => out.push_str(&v),
+                    Err(_) => out.push_str(&format!("%{name}%")),
+                }
+                rest = &after[b + 1..];
+            }
+            _ => {
+                out.push('%');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn candidates() -> Vec<PathBuf> {
     let mut v = Vec::new();
-    if let Ok(p) = which::which("arduino-cli") {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    if let Ok(p) = which::which_in("arduino-cli", current_path(), cwd) {
         v.push(p);
     }
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
@@ -228,5 +301,24 @@ pub fn build(app: &AppHandle, header: &str, fqbn: &str, port: Option<&str>) -> R
         Ok(())
     } else {
         Err(format!("arduino-cli failed ({status})"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_path_from_reg_query() {
+        let out = "\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    %USERPROFILE%\\bin;C:\\Tools\\arduino-cli\r\n\r\n";
+        assert_eq!(reg_path_value(out).as_deref(), Some("%USERPROFILE%\\bin;C:\\Tools\\arduino-cli"));
+        assert_eq!(reg_path_value("ERROR: The system was unable to find the specified registry key"), None);
+    }
+
+    #[test]
+    fn expands_environment_names() {
+        std::env::set_var("MLL_TEST_DIR", "C:\\Users\\x");
+        assert_eq!(expand_env("%MLL_TEST_DIR%\\bin;C:\\a"), "C:\\Users\\x\\bin;C:\\a");
+        assert_eq!(expand_env("%MLL_NOT_SET%;50%"), "%MLL_NOT_SET%;50%");
     }
 }

@@ -217,12 +217,17 @@ fn fill_macro(name: String, values: BTreeMap<String, String>, extra: Vec<String>
 
 #[tauri::command]
 async fn arduino_status() -> arduino::Status {
-    arduino::status()
+    // arduino-cli calls block: keep them off the async runtime
+    tauri::async_runtime::spawn_blocking(arduino::status).await.unwrap_or(arduino::Status {
+        cli: None,
+        version: String::new(),
+        sketch: None,
+    })
 }
 
 #[tauri::command]
 async fn list_ports() -> Result<Vec<arduino::Port>, String> {
-    arduino::ports()
+    tauri::async_runtime::spawn_blocking(arduino::ports).await.map_err(|e| e.to_string())?
 }
 
 /// Generate the header, compile and (with a port) upload. Progress arrives as "build-log" events.
