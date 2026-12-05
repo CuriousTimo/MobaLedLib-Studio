@@ -30,7 +30,7 @@ fn cell(s: &str) -> String {
     s.replace(NEWLINE_TOKEN, "\n")
 }
 
-fn fqbn_from_build_options(opts: &str) -> Option<String> {
+pub(crate) fn fqbn_from_build_options(opts: &str) -> Option<String> {
     let mut it = opts.split_whitespace();
     while let Some(tok) = it.next() {
         if tok == "--board" {
@@ -105,17 +105,22 @@ pub fn import(bytes: &[u8], name: &str) -> Result<Layout, Error> {
         sheets,
     };
     if let Some(f) = fqbn {
-        if f.starts_with("esp32:") {
-            layout.board.platform = Platform::Esp32;
-        } else if f.starts_with("rp2040:") || f.contains("pico") {
-            layout.board.platform = Platform::Pico;
-        }
-        layout.board.fqbn = f;
+        set_board(&mut layout, f);
     }
     Ok(layout)
 }
 
-fn parse_row(parts: &[&str], protocol: Protocol) -> Row {
+/// Set the board from its FQBN, and the platform that goes with it.
+pub(crate) fn set_board(layout: &mut Layout, fqbn: String) {
+    if fqbn.starts_with("esp32:") {
+        layout.board.platform = Platform::Esp32;
+    } else if fqbn.starts_with("rp2040:") || fqbn.contains("pico") {
+        layout.board.platform = Platform::Pico;
+    }
+    layout.board.fqbn = fqbn;
+}
+
+pub(crate) fn parse_row(parts: &[&str], protocol: Protocol) -> Row {
     let get = |i: usize| parts.get(i).map(|s| cell(s)).unwrap_or_default();
     let mut row = Row { enabled: parts.get(1).map(|s| s.trim()) == Some("Act"), filter: get(2), ..Row::default() };
     // Selectrix sheets have the extra "Bitposition" column after the channel

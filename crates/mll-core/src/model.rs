@@ -249,7 +249,15 @@ impl Layout {
     }
 
     pub fn from_json(s: &str) -> Result<Self, crate::Error> {
-        let layout: Layout = serde_json::from_str(s)?;
+        let layout: Layout = serde_json::from_str(s).map_err(|e| {
+            // A JSON file of another program: say so instead of "missing field `format`" (#45)
+            let other = serde_json::from_str::<serde_json::Value>(s).is_ok_and(|v| v.get("format").is_none());
+            if other {
+                crate::Error::Format("not a MobaLedLib Studio layout".into())
+            } else {
+                e.into()
+            }
+        })?;
         if layout.format != LAYOUT_FORMAT {
             return Err(crate::Error::Format(format!("not a MobaLedLib Studio layout (format = '{}')", layout.format)));
         }

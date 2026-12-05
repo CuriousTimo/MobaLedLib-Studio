@@ -53,6 +53,8 @@ The effect catalog in [`data/catalog.json`](data/catalog.json) (285 effects, 169
 - Import of Excel `.MLL_pgf` files (format V1.0 and V2.0, Windows-1252 or UTF-8, multi-line cells,
   input types in all 7 languages of the Excel tool)
 - Export to `.MLL_pgf` V2.0, so a layout can go back into the Excel tool
+- Opening layouts of the Python Program Generator (`.json`, e.g. V5.3.6b) as an import; saving asks for
+  a new file, so the original stays as it is
 - Recent files on the start screen, "unsaved changes" indicator
 - Native menu bar with keyboard shortcuts, native dialogs, open a file by dropping it onto the window
 - Asks to save unsaved changes before closing, quitting or opening another layout

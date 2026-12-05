@@ -9,6 +9,7 @@ pub mod leds;
 pub mod model;
 pub mod modules;
 pub mod pgf;
+pub mod proggen_json;
 pub mod ui_text;
 pub mod vba;
 

@@ -13,7 +13,7 @@ use mll_core::catalog::{FilledMacro, LANGUAGES};
 use mll_core::codegen::{self, Diagnostic, GenOptions};
 use mll_core::model::{Platform, Protocol};
 use mll_core::{leds, modules};
-use mll_core::{pgf, Catalog, Layout};
+use mll_core::{pgf, proggen_json, Catalog, Layout};
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, Runtime, Theme, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -69,6 +69,12 @@ fn read_layout(path: &Path) -> Result<Opened, String> {
         Ok(Opened { layout, path: None, imported: true })
     } else {
         let text = String::from_utf8(bytes).map_err(|_| "the file is not valid UTF-8".to_string())?;
+        // A layout of the Python Program Generator opens as an import, like a .MLL_pgf (#45):
+        // saving asks for a new file, so the original stays as it is.
+        if proggen_json::is_proggen_json(&text) {
+            let layout = proggen_json::import(&text, &name).map_err(|e| e.to_string())?;
+            return Ok(Opened { layout, path: None, imported: true });
+        }
         let layout = Layout::from_json(&text).map_err(|e| e.to_string())?;
         Ok(Opened { layout, path: Some(path.display().to_string()), imported: false })
     }
