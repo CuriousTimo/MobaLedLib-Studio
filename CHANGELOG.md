@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.1.0-beta.5] - 2026-12-05
+
+Tried on real hardware only with Heartbeat effects on an MLL101 (#3). The header changes only for layouts that use
+`Mainboard_LED()`.
+
+### Added
+- Layouts of the Python Program Generator (pyProgramGenerator, e.g. V5.3.6b): a `.json` with `Workbookdata` opens
+  as an import, like a `.MLL_pgf`; saving asks for a new file (#45, #48).
+- `Mainboard_LED()` generates what the Excel tool 3.5.0 generates instead of being refused: the `#define` in
+  `Config[]`, pin names (D2…D13, A0…A5), the heartbeat LED moving to A3 for LED 13, and Excel's error for LED 4
+  when A3 is in use (#47).
+- Shared parts for the module drawings in `data/modules/parts.svg`, used with `<use href="#mod_…"/>` (#37, #46).
+- CONTRIBUTING.md.
+
+### Changed
+- Upload dialog: *Refresh* shows that it is checking and when it last checked; arduino-cli and the library are not
+  checked again once found, until a build fails or *Refresh* is used; the port list loads in the background (#29, #49).
+
+### Fixed
+- Windows: arduino-cli added to PATH is found without restarting Studio (#29, #49). Not yet tried on a Windows PC.
+
 ## [0.1.0-beta.4] - 2026-11-25
 
 Still untested on real hardware. Nothing in this release changes `LEDs_AutoProg.h`.
@@ -136,7 +157,8 @@ First public beta. Untested on real hardware.
 - Effects that set variables (MonoFlop, flip-flops, Counter, Random, RandMux, Schedule, PushButton…) are reported as not supported yet instead of producing a header that doesn't compile
 - Garbled characters in the machine translated effect texts (`Ã¢ â‚¬ Å“`, `â€‹`, `%28%29`, invisible zero-width spaces); `mll extract-catalog` now repairs them
 
-[Unreleased]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.4...HEAD
+[Unreleased]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.5...HEAD
+[0.1.0-beta.5]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.4...v0.1.0-beta.5
 [0.1.0-beta.4]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.3...v0.1.0-beta.4
 [0.1.0-beta.3]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.2...v0.1.0-beta.3
 [0.1.0-beta.2]: https://github.com/CuriousTimo/MobaLedLib-Studio/releases/tag/v0.1.0-beta.2

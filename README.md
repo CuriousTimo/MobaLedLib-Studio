@@ -5,9 +5,9 @@
 ![MobaLedLib Studio: a station with house lighting, gas lamps, signals and a level crossing](docs/screenshot.png)
 
 > [!WARNING]
-> **Beta, completely untested.** Version `0.1.0-beta.4` has not been tried on real hardware, and the
-> generated `LEDs_AutoProg.h` has not yet been compared with the output of the Excel tool. Do not rely on
-> it for your layout yet. Test reports are very welcome (see [Help wanted](#help-wanted-testing)).
+> **Beta.** Version `0.1.0-beta.5` has only been tried on real hardware with Heartbeat effects on an MLL101,
+> and the generated `LEDs_AutoProg.h` has not yet been compared with the output of the Excel tool. Do not rely
+> on it for your layout yet. Test reports are very welcome (see [Help wanted](#help-wanted-testing)).
 
 **📖 Manual:** the [MobaLedLib Studio wiki](https://github.com/CuriousTimo/MobaLedLib-Studio/wiki) explains installation, the editor, the chain view, the simulator and uploading, step by step with screenshots.
 
@@ -45,7 +45,7 @@ The effect catalog in [`data/catalog.json`](data/catalog.json) (285 effects, 169
 
 ## Features
 
-### Implemented in 0.1.0-beta.4
+### Implemented in 0.1.0-beta.5
 
 **Layouts and files**
 - Layouts saved as readable JSON (`*.json`), with a format id and version for future migrations
