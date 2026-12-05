@@ -1794,6 +1794,19 @@ listen('tauri://drag-drop', (ev) => {
   if (path && !state.modal?.running) actOpenPath(path);
 });
 
+// The shared parts of the module drawings (data/modules/parts.svg, discussion #37), put into the
+// page once so every drawing can use them with <use href="#mod_…">. Not display:none, which would
+// break gradients inside the parts.
+function addModuleParts() {
+  const parts = MODULES?.parts;
+  if (!parts) return;
+  const box = document.createElement('div');
+  box.setAttribute('aria-hidden', 'true');
+  box.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+  box.innerHTML = parts;
+  document.body.appendChild(box);
+}
+
 // ---------------------------------------------------------------- start
 
 (async function start() {
@@ -1801,6 +1814,7 @@ listen('tauri://drag-drop', (ev) => {
     indexCatalog(await invoke('get_catalog'));
     await loadTexts();
     try { MODULES = await invoke('get_modules'); } catch { MODULES = null; }
+    addModuleParts();
   } catch (e) {
     document.body.textContent = 'Could not load the macro catalog: ' + errText(e);
     return;

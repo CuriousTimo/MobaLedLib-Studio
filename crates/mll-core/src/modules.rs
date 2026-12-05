@@ -171,19 +171,45 @@ pub fn bundled_svg_files() -> impl Iterator<Item = &'static str> {
     SVGS.iter().map(|(f, _)| *f)
 }
 
-/// The `data-port` ids in an SVG, in drawing order.
-pub fn svg_ports(svg: &str) -> Vec<String> {
-    const KEY: &str = "data-port=\"";
+/// The shared parts of the drawings (`data/modules/parts.svg`, discussion #37): `<symbol>`s that
+/// a module drawing uses with `<use href="#mod_…"/>`. The app puts this file into the page once.
+pub fn bundled_parts() -> &'static str {
+    include_str!("../../../data/modules/parts.svg")
+}
+
+/// The values of every `key="…"` in an SVG, in order; `key` includes what must come before the
+/// value, e.g. `" id=\""`.
+fn attr_values(svg: &str, key: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = svg;
-    while let Some(i) = rest.find(KEY) {
-        rest = &rest[i + KEY.len()..];
+    while let Some(i) = rest.find(key) {
+        rest = &rest[i + key.len()..];
         if let Some(end) = rest.find('"') {
             out.push(rest[..end].to_string());
             rest = &rest[end..];
         }
     }
     out
+}
+
+/// The `data-port` ids in an SVG, in drawing order.
+pub fn svg_ports(svg: &str) -> Vec<String> {
+    attr_values(svg, "data-port=\"")
+}
+
+/// The element ids an SVG defines.
+pub fn svg_ids(svg: &str) -> Vec<String> {
+    attr_values(svg, " id=\"")
+}
+
+/// The ids of the `<symbol>`s an SVG defines.
+pub fn svg_symbols(svg: &str) -> Vec<String> {
+    attr_values(svg, "<symbol id=\"")
+}
+
+/// The ids an SVG refers to with `href="#…"` (also `xlink:href`), e.g. in `<use>`.
+pub fn svg_refs(svg: &str) -> Vec<String> {
+    attr_values(svg, "href=\"#")
 }
 
 #[cfg(test)]
@@ -195,6 +221,14 @@ mod tests {
         let svg = r#"<g class="port" data-port="in"><rect/></g><g data-port="out1"/>"#;
         assert_eq!(svg_ports(svg), ["in", "out1"]);
         assert!(svg_ports("<svg/>").is_empty());
+    }
+
+    #[test]
+    fn svg_ids_symbols_and_refs() {
+        let svg = r##"<symbol id="mod_a"><rect data-id="x"/></symbol><g id="b"><use href="#mod_a"/><use xlink:href="#b"/></g>"##;
+        assert_eq!(svg_ids(svg), ["mod_a", "b"]);
+        assert_eq!(svg_symbols(svg), ["mod_a"]);
+        assert_eq!(svg_refs(svg), ["mod_a", "b"]);
     }
 
     #[test]

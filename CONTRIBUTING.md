@@ -34,14 +34,17 @@ A module is a drawing plus its data, both in `data/modules`:
 
 1. **The drawing:** an SVG in the style of the existing ones (`mll201.svg` is a good example). It is a top
    view, drawn to scale. Every connector, and for a signal every lamp, is a group
-   `<g class="port" data-port="…">`.
+   `<g class="port" data-port="…">`. Parts that many boards share (bus connectors, arrows) live once in
+   `parts.svg` as a `<symbol id="mod_…">`, and a drawing uses them with `<use href="#mod_…"/>`. A port
+   group stays in the board's own file; symbols may be used inside it. Colours may be CSS variables,
+   always with a fallback: `fill="var(--bus-gold, #D9B44A)"`.
 2. **The data:** an entry in `modules.json` with its id, name, SVG, category, LED numbers and channels, and
    its ports with their connector kind and direction. For a cuttable board, also list its sections.
    - Put facts from [wiki.mobaledlib.de](https://wiki.mobaledlib.de) or the board itself under `facts`.
    - Put anything not yet checked under `unconfirmed`.
 3. **The tests** in `crates/mll-core/tests/module_library.rs` check the two against each other: unique ids,
    every port in the drawing listed in `modules.json` and the other way round, known connector kinds, and
-   sections that add up to the LED count.
+   sections that add up to the LED count, and every `<use href="#…">` pointing to a part that exists.
 
 Module data lives in `data/modules` only, never in the page code.
 
