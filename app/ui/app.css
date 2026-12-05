@@ -264,3 +264,7 @@ button { cursor: default; }
   .sidebar { width: 190px; }
   .picker-detail { width: 320px; }
 }
+
+/* Refresh in the upload dialog while it checks (#29) */
+.btn.icon.spin svg { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

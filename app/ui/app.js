@@ -1353,24 +1353,21 @@ function settingsHtml() {
 
 // ----- upload
 
+// The last arduino-cli check that found everything (#29). Opening the upload dialog again uses it
+// instead of checking again; a failed build or Refresh checks again.
+let ARDUINO = null; // { status, at }
+
 async function openUpload() {
-  state.modal = { type: 'upload', status: null, ports: [], port: state.layout.board.port || '', running: false, log: '', step: -1, result: null, errors: null };
+  const port = state.layout.board.port || '';
+  state.modal = { type: 'upload', status: ARDUINO?.status ?? null, checkedAt: ARDUINO?.at ?? null, checking: false, ports: port ? [{ address: port, label: port, board: '' }] : [], portsLoading: false, port, running: false, log: '', step: -1, result: null, errors: null };
+  checkHeader(state.modal);
   renderModal();
-  await refreshUpload();
+  if (ARDUINO) loadPorts(state.modal);
+  else await refreshUpload();
 }
 
-async function refreshUpload() {
-  const m = state.modal;
-  if (!m || m.type !== 'upload') return;
-  try {
-    m.status = await invoke('arduino_status');
-    if (m.status.cli) {
-      m.ports = await invoke('list_ports');
-      if (!m.port && m.ports.length) m.port = m.ports[0].address;
-    }
-  } catch (e) {
-    m.log += errText(e) + '\n';
-  }
+/** Problems in the sheet that stop the build; generating is fast, so this runs on every open. */
+async function checkHeader(m) {
   try {
     await invoke('generate_header', { layout: state.layout, sheet: state.sheet, lang: state.lang });
     m.errors = null;
@@ -1380,21 +1377,59 @@ async function refreshUpload() {
   if (state.modal === m) renderModal();
 }
 
+/** The serial ports, in the background: `board list` takes a second or more. */
+async function loadPorts(m) {
+  m.portsLoading = true;
+  if (state.modal === m) renderModal();
+  try {
+    const ports = await invoke('list_ports');
+    // Keep the chosen port in the list while the board is not plugged in
+    if (m.port && !ports.some((p) => p.address === m.port)) ports.unshift({ address: m.port, label: m.port + ' (not found)', board: '' });
+    m.ports = ports;
+    if (!m.port && ports.length) m.port = ports[0].address;
+  } catch (e) {
+    m.log += errText(e) + '\n';
+  }
+  m.portsLoading = false;
+  if (state.modal === m) renderModal();
+}
+
+/** Refresh: look for arduino-cli and the library again, then for the ports. */
+async function refreshUpload() {
+  const m = state.modal;
+  if (!m || m.type !== 'upload' || m.checking) return;
+  m.checking = true;
+  renderModal();
+  try {
+    m.status = await invoke('arduino_status');
+  } catch (e) {
+    m.status = null;
+    m.log += errText(e) + '\n';
+  }
+  m.checking = false;
+  m.checkedAt = new Date();
+  ARDUINO = m.status?.cli && m.status?.sketch ? { status: m.status, at: m.checkedAt } : null;
+  if (state.modal === m) renderModal();
+  if (m.status?.cli) await loadPorts(m);
+}
+
 function uploadHtml() {
   const m = state.modal;
   const st = m.status;
   const l = state.layout;
   let notice = '';
-  if (!st) notice = '<div class="muted">Looking for arduino-cli…</div>';
+  if (m.checking) notice = '<div class="muted">Checking for arduino-cli and the MobaLedLib library…</div>';
+  else if (!st) notice = '<div class="muted">Looking for arduino-cli…</div>';
   else if (!st.cli) notice = `<div class="notice bad"><div><b>arduino-cli was not found.</b><br>MobaLedLib Studio compiles and uploads with the official <code>arduino-cli</code>. Install it (macOS: <code>brew install arduino-cli</code>, Windows/Linux: see arduino.github.io/arduino-cli), then press Refresh.</div></div>`;
   else if (!st.sketch) notice = `<div class="notice bad"><div><b>The MobaLedLib library is not installed.</b><br>Download the library bundle (all libraries in the versions that work with MobaLedLib) and copy its folders into the <code>libraries</code> folder of your sketchbook, as the page explains. Install the board with <code>arduino-cli core install arduino:avr@1.8.6</code>. Then press Refresh.<br><button class="btn" data-act="open-libraries" style="margin-top:8px">Get the library bundle</button><span class="mono" id="link-error" style="font-size:11px;opacity:.8"></span></div></div>`;
   else notice = `<div class="notice ok"><div>arduino-cli ${esc(st.version)} · MobaLedLib sketch found<br><span class="mono" style="font-size:11px;opacity:.8">${esc(st.sketch)}</span></div></div>`;
+  if (!m.checking && m.checkedAt) notice += `<div class="muted" style="font-size:11px;margin-top:-8px">Checked at ${m.checkedAt.toLocaleTimeString()} · Refresh checks again</div>`;
   const errs = m.errors ? `<div class="notice bad" style="white-space:pre-line"><div><b>Fix these problems first:</b><br>${esc(errText(m.errors))}</div></div>` : '';
   const steps = ['Generate', 'Compile', 'Upload'].map((s, i) => {
     const cls = m.result === 'ok' && i <= (m.withUpload ? 2 : 1) ? 'done' : m.step > i ? 'done' : m.step === i ? (m.result === 'fail' ? 'failed' : 'active') : '';
     return `<div class="step ${cls}"><div class="bar"></div><b>${s}</b></div>`;
   }).join('');
-  const ready = st?.cli && st?.sketch && !m.errors && !m.running;
+  const ready = st?.cli && st?.sketch && !m.errors && !m.running && !m.checking;
   const presets = FQBN_PRESETS.some(([v]) => v === l.board.fqbn) ? FQBN_PRESETS : [[l.board.fqbn, l.board.fqbn], ...FQBN_PRESETS];
   return `
     <div class="modal" role="dialog" aria-modal="true" aria-label="Upload" style="width:min(900px,100%)">
@@ -1407,10 +1442,10 @@ function uploadHtml() {
           <label class="field">Port
             <div style="display:flex;gap:6px">
               <select class="select" id="up-port" ${m.running ? 'disabled' : ''}>
-                ${m.ports.length ? '' : '<option value="">No board found</option>'}
+                ${m.ports.length ? '' : `<option value="">${m.portsLoading ? 'Looking for boards…' : 'No board found'}</option>`}
                 ${m.ports.map((p) => `<option value="${esc(p.address)}" ${p.address === m.port ? 'selected' : ''}>${esc(p.label)}${p.board ? ' — ' + esc(p.board) : ''}</option>`).join('')}
               </select>
-              <button class="btn icon" data-act="up-refresh" aria-label="Refresh" ${m.running ? 'disabled' : ''}>${ICON.refresh}</button>
+              <button class="btn icon${m.checking || m.portsLoading ? ' spin' : ''}" data-act="up-refresh" aria-label="Refresh" title="Look for arduino-cli, the library and the boards again" ${m.running || m.checking ? 'disabled' : ''}>${ICON.refresh}</button>
             </div></label>
         </div>
         <div class="steps">${steps}</div>
@@ -1454,6 +1489,7 @@ async function runUpload(withUpload) {
   } catch (e) {
     m.result = 'fail';
     m.log += '\n✕ ' + errText(e) + '\n';
+    ARDUINO = null; // something may have changed: check again next time
   }
   m.running = false;
   m.unlisten?.();
