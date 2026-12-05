@@ -46,6 +46,8 @@ fn get_catalog() -> &'static Catalog {
 struct ModuleLibrary {
     library: &'static modules::Library,
     svgs: BTreeMap<&'static str, &'static str>,
+    /// The shared parts the drawings use (data/modules/parts.svg, discussion #37).
+    parts: &'static str,
 }
 
 #[tauri::command]
@@ -53,7 +55,7 @@ fn get_modules() -> ModuleLibrary {
     static LIBRARY: OnceLock<modules::Library> = OnceLock::new();
     let library = LIBRARY.get_or_init(modules::Library::bundled);
     let svgs = modules::bundled_svg_files().filter_map(|f| modules::bundled_svg(f).map(|s| (f, s))).collect();
-    ModuleLibrary { library, svgs }
+    ModuleLibrary { library, svgs, parts: modules::bundled_parts() }
 }
 
 #[tauri::command]

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0">
+  <!--
+    Shared parts of the module drawings (discussion #37).
+    Studio puts this file into the page once; a module drawing uses a part with
+    a use element whose href is "#mod_bus_arrow".
+    Rules (checked by crates/mll-core/tests/module_library.rs):
+    - every part is a symbol element whose id comes first and starts with "mod_";
+    - no ports here: a port stays a "port" group in the module's own file.
+    First parts: Jeroen's proposal in #37.
+  -->
+  <defs>
+    <symbol id="mod_bus_arrow" viewBox="0 0 16 11" width="16" height="11">
+      <polygon points="0,5.5 8,0 8,3 15,3 15,8 8,8 8,11" fill="#D9B44A" stroke="#D9B44A" stroke-width="1" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="mod_bus_header_v" viewBox="0 0 20 32" width="20" height="32">
+      <rect x="0" y="0" width="20" height="32" rx="1.5" fill="#0E1014"/>
+      <rect x="2" y="2" width="16" height="28" rx="1" fill="#16191F"/>
+      <use href="#mod_bus_arrow" x="2" y="2"/>
+      <use href="#mod_bus_arrow" x="2" y="19" transform="rotate(180 10 24.5)"/>
+    </symbol>
+  </defs>
+</svg>

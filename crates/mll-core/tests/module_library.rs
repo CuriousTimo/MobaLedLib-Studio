@@ -2,7 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use mll_core::modules::{bundled_svg, bundled_svg_files, svg_ports, Library, Output};
+use mll_core::modules::{
+    bundled_parts, bundled_svg, bundled_svg_files, svg_ids, svg_ports, svg_refs, svg_symbols, Library, Output,
+};
 use mll_core::Catalog;
 
 #[test]
@@ -117,6 +119,39 @@ fn signal_drives_fit_the_catalog_and_the_drawing() {
                     assert!(fits, "{}: {name} has no output {out} (LEDs {})", m.id, def.leds);
                 }
             }
+        }
+    }
+}
+
+// ----- shared parts (data/modules/parts.svg, discussion #37)
+
+#[test]
+fn parts_are_symbols_named_mod() {
+    let parts = bundled_parts();
+    let ids = svg_ids(parts);
+    assert_eq!(ids, svg_symbols(parts), "parts.svg: every id belongs to a <symbol> (put id first)");
+    let mut seen = BTreeSet::new();
+    for id in &ids {
+        assert!(id.starts_with("mod_"), "parts.svg: {id} does not start with mod_");
+        assert!(seen.insert(id), "parts.svg: {id} twice");
+    }
+    assert!(svg_ports(parts).is_empty(), "parts.svg: ports belong in the module's own drawing");
+}
+
+#[test]
+fn every_use_finds_its_part() {
+    let parts: BTreeSet<String> = svg_ids(bundled_parts()).into_iter().collect();
+    for r in svg_refs(bundled_parts()) {
+        assert!(parts.contains(&r), "parts.svg: #{r} is not a part");
+    }
+    for f in bundled_svg_files() {
+        let svg = bundled_svg(f).unwrap();
+        let own: BTreeSet<String> = svg_ids(svg).into_iter().collect();
+        for id in &own {
+            assert!(!id.starts_with("mod_"), "{f}: id {id} starts with mod_, which is kept for parts.svg");
+        }
+        for r in svg_refs(svg) {
+            assert!(parts.contains(&r) || own.contains(&r), "{f}: #{r} is neither in parts.svg nor in {f}");
         }
     }
 }
