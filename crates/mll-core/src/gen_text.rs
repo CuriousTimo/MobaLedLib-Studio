@@ -51,6 +51,8 @@ pub const IN_CH_CONSTANT: &str =
 // M06_Write_Header.bas
 pub const NEGATIVE_LED: &str = "Fehler: Die LED Nummer darf nicht negativ werden. Das kann durch eine falsche \
 Angabe bei einem vorangegangenen \"Next_LED\" Befehl passieren.";
+pub const MAINBOARD_LED4_A3: &str = "Achtung: Die Mainboard LED 4 kann nicht benutzt werden wenn der PIN A3 an \
+anderer Stelle benutzt wird (CAN, SwitchB oder SwitchC).";
 pub const NEGATIVE_START: &str = "Negativer Startwert in Zeile ";
 pub const START_IN_ROW: &str = "Startwert in Zeile ";
 pub const START_TOO_BIG: &str = " ist zu groß. Maximal möglicher Wert: ";
@@ -105,6 +107,7 @@ pub const ALL: &[&str] = &[
     INPUT_NEVER_SET,
     IN_CH_CONSTANT,
     NEGATIVE_LED,
+    MAINBOARD_LED4_A3,
     NEGATIVE_START,
     START_IN_ROW,
     START_TOO_BIG,
