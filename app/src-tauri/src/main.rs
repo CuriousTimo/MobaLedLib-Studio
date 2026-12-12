@@ -439,6 +439,9 @@ fn effect_menu<R: Runtime>(
         Menu::with_items(
             &app,
             &[
+                // Adds below this row, like Add Effect… with the row selected (#57)
+                &item("ctx-add", "Add Effect…", true)?,
+                &sep()?,
                 &item("ctx-change", "Change Effect…", true)?,
                 &item("ctx-dup", "Duplicate", true)?,
                 &sep()?,
