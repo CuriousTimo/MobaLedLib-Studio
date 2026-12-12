@@ -24,7 +24,10 @@ fn form_defaults(c: &Catalog, def: &MacroDef) -> (BTreeMap<String, String>, Vec<
     let mut extra = Vec::new();
     for n in proto_params(&def.prototype) {
         if n == "..." {
-            extra = if def.name.starts_with("GasLight") {
+            extra = if def.dialog != "House" {
+                // Logic: one expression, "#InCh" by default (parameter "..." in the workbook)
+                vec![c.params.iter().find(|p| p.name == "...").map(|p| p.default.clone()).unwrap_or_default()]
+            } else if def.name.starts_with("GasLight") {
                 vec!["GAS_LIGHT".into(), "GAS_LIGHT".into()]
             } else {
                 vec!["ROOM_DARK".into(), "ROOM_BRIGHT".into(), "ROOM_WARM_W".into()]
@@ -140,8 +143,8 @@ fn every_effect_with_its_form_defaults() {
     }
     println!("\n{} effects checked", c.macros.len());
 
-    // Known: Logic needs its own dialog; Herz_2MoRelais_I names its channel parameter "K232" in the workbook
-    let known_fill_errors = ["Logic:", "Herz_2MoRelais_I:"];
+    // Known: Herz_2MoRelais_I names its channel parameter "K232" in the workbook
+    let known_fill_errors = ["Herz_2MoRelais_I:"];
     let unexpected: Vec<&String> = report
         .iter()
         .filter(|(kind, _)| !kind.starts_with("needs input"))

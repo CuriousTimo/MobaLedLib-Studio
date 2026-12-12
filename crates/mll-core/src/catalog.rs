@@ -172,6 +172,40 @@ impl Catalog {
     }
 }
 
+/// `InCnt` of a `Logic()` line as the effect dialog sets it (M09_SelectMacro.bas:
+/// `Get_Number_of_used_InCh_in_Par(Split(Parts(1), ",")(1), "Logic")`): the highest n of the
+/// "#InCh+n" terms plus one, also 1 when no "#InCh" is used, and 0 when a term isn't a constant
+/// (Excel shows its message and still inserts the row with 0).
+fn logic_in_cnt(macro_text: &str) -> i64 {
+    let Some(arg) = macro_text.split(',').nth(1) else { return 0 };
+    let mut statement = arg.trim();
+    if let Some(s) = statement.strip_suffix(')') {
+        statement = s.trim();
+    }
+    if statement.is_empty() {
+        return 0;
+    }
+    // SplitEx(Statement, True, "OR", "AND", "NOT"): a plain text replace, as in VBA
+    let mut s = statement.to_string();
+    for d in ["OR", "AND", "NOT"] {
+        let double = format!("{d}{d}");
+        while s.contains(&double) {
+            s = s.replace(&double, d);
+        }
+    }
+    for d in ["OR", "AND", "NOT"] {
+        s = s.replace(d, "\u{1}");
+    }
+    let mut max = 0;
+    for term in s.split('\u{1}').filter(|t| t.contains("#InCh")) {
+        match crate::codegen::evaluate_constant(&term.replace("#InCh", "0")) {
+            Some(v) if crate::codegen::vba_round(v) >= 0 => max = max.max(crate::codegen::vba_round(v)),
+            _ => return 0,
+        }
+    }
+    max + 1
+}
+
 /// Parameter names of a prototype like "Blink3(LED,Cx,InCh,Pause,Act,Val0,Val1,Off)".
 pub fn prototype_params(prototype: &str) -> Vec<String> {
     let Some(open) = prototype.find('(') else { return Vec::new() };
@@ -338,12 +372,7 @@ pub fn fill_macro(def: &MacroDef, values: &BTreeMap<String, String>, extra: &[St
                 n
             }
         }
-        "Logic" => {
-            return Err(Error::Invalid(format!(
-                "{} is not supported by the effect dialog yet; enter the macro in the expert fields",
-                def.name
-            )))
-        }
+        "Logic" => logic_in_cnt(&macro_text),
         s => crate::vba::val_i(s),
     };
 
@@ -399,6 +428,16 @@ mod tests {
         assert_eq!(f.macro_text, "House(#LED, #InCh, 2, 5, ROOM_DARK, ROOM_BRIGHT, NEON_LIGHT)");
         assert_eq!(f.leds, "3");
         assert_eq!(f.in_cnt, 1);
+    }
+
+    #[test]
+    fn logic_in_cnt_like_the_dialog() {
+        // The examples of Test_Get_Number_of_used_InCh_in_Par
+        assert_eq!(logic_in_cnt("Logic(TestOr, #InCh OR #InCh+1 OR SwitchA4)"), 2);
+        assert_eq!(logic_in_cnt("Logic(X, #InCh OR #InCh+2 OR SwitchA4)"), 3);
+        assert_eq!(logic_in_cnt("Logic(X, #InCh AND Bedigung1 OR #InCh AND Bedingung2)"), 1);
+        assert_eq!(logic_in_cnt("Logic(X, #InCh + Bedigung1 + 7)"), 0);
+        assert_eq!(logic_in_cnt("Logic(X, A AND NOT B)"), 1);
     }
 
     #[test]

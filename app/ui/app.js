@@ -948,7 +948,7 @@ function paramRows(m, text) {
   for (const n of names) {
     if (n === '...') {
       const rest = args.slice(ai);
-      if (rest.length) out.push({ label: m.dialog === 'House' ? 'Rooms' : 'Values', value: rest.join(', ') });
+      if (rest.length) out.push({ label: m.dialog === 'House' ? (m.name === 'House' ? 'Rooms' : 'Lights') : paramText(cat.params.get('...')).label || '...', value: rest.join(', ') });
       break;
     }
     if (n === 'OutList') {
@@ -1122,6 +1122,11 @@ function selectMacro(m, def, existing) {
   let ai = 0;
   for (const n of names) {
     if (n === '...') {
+      if (def.dialog !== 'House') {
+        // Logic: the rest of the line is one expression, typed in a text field (#60)
+        m.extra = [args ? args.slice(ai).join(', ') : (cat.params.get('...')?.default || '')];
+        break;
+      }
       m.extra = args ? args.slice(ai) : (def.name.startsWith('GasLight') ? ['GAS_LIGHT', 'GAS_LIGHT'] : ['ROOM_DARK', 'ROOM_BRIGHT', 'ROOM_WARM_W']);
       break;
     }
@@ -1238,7 +1243,12 @@ function pickerDetail(m, def) {
     return `<label class="field">${esc(label)}${esc(range)}${input}${pt.hint ? `<span class="hint">${esc(pt.hint.split('\n')[0])}</span>` : ''}</label>`;
   }).join('');
   const hasRest = protoParams(def.prototype).includes('...');
-  const rooms = hasRest ? `
+  // Only House and GasLights have a list of rooms or lights; for Logic "..." is the expression
+  const rt = paramText(cat.params.get('...'));
+  const restField = hasRest && def.dialog !== 'House' ? `
+    <label class="field">${esc(rt.label || '...')}<input class="input mono" data-rest value="${esc(m.extra[0] ?? '')}">
+      ${rt.hint ? `<span class="hint">${esc(rt.hint.split('\n')[0])}</span>` : ''}</label>` : '';
+  const rooms = hasRest && def.dialog === 'House' ? `
     <div class="section">
       <div class="h">${def.dialog === 'House' ? 'Rooms' : 'Lights'} — one LED each</div>
       <div class="rooms">
@@ -1252,7 +1262,7 @@ function pickerDetail(m, def) {
     <div><span class="label">${esc(macroGroups(def).join(' › '))}</span><h3 style="margin-top:6px">${esc(macroTitle(def))}</h3></div>
     <div class="long">${esc((t.long || t.short || '').replace(/\|/g, '\n'))}</div>
     ${def.dialog === 'ColTab' ? '<div class="notice bad">This effect needs the color table editor, which MobaLedLib Studio doesn’t have yet.</div>' : ''}
-    ${fields ? `<div class="section"><div class="h">Settings</div>${fields}</div>` : ''}
+    ${fields || restField ? `<div class="section"><div class="h">Settings</div>${fields}${restField}</div>` : ''}
     ${rooms}
     ${m.error ? `<div class="diag">${esc(m.error)}</div>` : ''}
     <details><summary class="muted" style="cursor:pointer;font-size:12px">For experts: library macro</summary>
@@ -1263,6 +1273,11 @@ async function pickerApply() {
   const m = state.modal;
   const def = cat.byName.get(m.sel);
   if (!def) return;
+  if (protoParams(def.prototype).includes('...') && def.dialog !== 'House' && !(m.extra[0] || '').trim()) {
+    m.error = 'The expression is empty.';
+    renderModal();
+    return;
+  }
   try {
     const f = await invoke('fill_macro', { name: def.name, values: m.values, extra: m.extra });
     if (m.edit >= 0) {
@@ -1822,7 +1837,8 @@ document.addEventListener('input', (ev) => {
     renderModal();
     const q = $('#picker-q');
     q.setSelectionRange(q.value.length, q.value.length);
-  } else if (el.dataset.pv) state.modal.values[el.dataset.pv] = el.value;
+  } else if (el.dataset.rest != null) state.modal.extra = [el.value];
+  else if (el.dataset.pv) state.modal.values[el.dataset.pv] = el.value;
 });
 
 document.addEventListener('change', (ev) => {
