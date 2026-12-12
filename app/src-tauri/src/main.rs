@@ -456,6 +456,23 @@ fn effect_menu<R: Runtime>(
     window.popup_menu(&menu).map_err(|e| e.to_string())
 }
 
+/// Right-click menu of a sheet in the sidebar (#52). The last sheet can't be deleted.
+#[tauri::command]
+fn sheet_menu<R: Runtime>(app: AppHandle<R>, window: tauri::Window<R>, count: usize) -> Result<(), String> {
+    let menu = (|| {
+        Menu::with_items(
+            &app,
+            &[
+                &MenuItem::with_id(&app, "ctx-settings", "Layout Settings…", true, None::<&str>)?,
+                &PredefinedMenuItem::separator(&app)?,
+                &MenuItem::with_id(&app, "ctx-del-sheet", "Delete Sheet…", count > 1, None::<&str>)?,
+            ],
+        )
+    })()
+    .map_err(|e| e.to_string())?;
+    window.popup_menu(&menu).map_err(|e| e.to_string())
+}
+
 /// Close (or quit) unless there are unsaved changes; then the frontend asks and calls `close_window`.
 fn request_close<R: Runtime>(app: &AppHandle<R>) -> bool {
     if DIRTY.load(Ordering::Relaxed) {
@@ -517,6 +534,7 @@ fn main() {
             set_dirty,
             close_window,
             effect_menu,
+            sheet_menu,
             about_info,
         ])
         .run(tauri::generate_context!())
