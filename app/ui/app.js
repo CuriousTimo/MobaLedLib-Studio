@@ -422,7 +422,7 @@ function renderSidebar() {
         <button class="navitem" data-act="group" data-g="${esc(g)}" aria-current="${state.group === g}">
           <span class="dot" style="background:var(--light);border-radius:2px"></span><span class="grow">${esc(g)}</span><span class="count">${n}</span>
         </button>`).join('')}
-      ${groups.size === 0 ? '<div class="hint" style="padding:0 8px">Fill in “Group” in the inspector to group effects.</div>' : ''}
+      ${groups.size === 0 ? `<div class="hint" style="padding:0 8px">Fill in “${esc(tx('filter'))}” in the inspector to group effects.</div>` : ''}
     </div>`;
 }
 
