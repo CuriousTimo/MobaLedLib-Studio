@@ -1068,6 +1068,9 @@ function closeModal() {
 function renderModal() {
   const root = $('#modal-root');
   const m = state.modal;
+  // While a window is open the page behind it is inert: it can't be clicked or tabbed to, and
+  // find (Ctrl+F) only searches the window, not the effect table as well (#62)
+  $('#app').inert = !!m;
   if (!m) { root.innerHTML = ''; return; }
   const html = {
     picker: pickerHtml,
