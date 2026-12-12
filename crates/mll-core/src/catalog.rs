@@ -159,11 +159,9 @@ impl Catalog {
         let values = values
             .iter()
             .map(|(k, v)| {
-                let kind = self.param(k).map(|p| p.kind.as_str());
-                let v = if matches!(kind, Some("RGB" | "RGB2")) {
+                let color = self.param(k).is_some_and(|p| p.kind == "RGB" || p.kind == "RGB2");
+                let v = if color {
                     v.replace(',', " ").split_whitespace().collect::<Vec<_>>().join(", ")
-                } else if kind == Some("OutList") {
-                    expand_out_list(v)
                 } else {
                     v.clone()
                 };
@@ -172,44 +170,6 @@ impl Catalog {
             .collect();
         fill_macro(def, &values, extra)
     }
-}
-
-/// The most variables one `from..to` range in an `OutList` may stand for.
-const MAX_RANGE: u32 = 256;
-
-/// The target list of `Counter`: "Out0,Out1 , Out2" becomes "Out0, Out1, Out2", and a range
-/// like "Out0..Out3" (or "Out0..3") is written out as "Out0, Out1, Out2, Out3".
-/// Anything else, such as a range with two different names, stays as it was typed.
-pub fn expand_out_list(list: &str) -> String {
-    let mut out: Vec<String> = Vec::new();
-    for item in list.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-        match expand_range(item) {
-            Some(names) => out.extend(names),
-            None => out.push(item.to_string()),
-        }
-    }
-    out.join(", ")
-}
-
-fn split_number(s: &str) -> Option<(&str, u32, usize)> {
-    let digits = s.len() - s.trim_end_matches(|c: char| c.is_ascii_digit()).len();
-    if digits == 0 {
-        return None;
-    }
-    let (name, num) = s.split_at(s.len() - digits);
-    Some((name, num.parse().ok()?, digits))
-}
-
-fn expand_range(item: &str) -> Option<Vec<String>> {
-    let (from, to) = item.split_once("..")?;
-    let (name, a, width) = split_number(from.trim())?;
-    let (to_name, b, _) = split_number(to.trim())?;
-    if !(to_name.is_empty() || to_name == name) || b < a || b - a >= MAX_RANGE {
-        return None;
-    }
-    // "Out08..Out10" keeps the leading zero: Out08, Out09, Out10
-    let pad = if from.trim()[name.len()..].starts_with('0') && width > 1 { width } else { 0 };
-    Some((a..=b).map(|n| format!("{name}{n:0pad$}")).collect())
 }
 
 /// Parameter names of a prototype like "Blink3(LED,Cx,InCh,Pause,Act,Val0,Val1,Off)".
@@ -439,18 +399,6 @@ mod tests {
         assert_eq!(f.macro_text, "House(#LED, #InCh, 2, 5, ROOM_DARK, ROOM_BRIGHT, NEON_LIGHT)");
         assert_eq!(f.leds, "3");
         assert_eq!(f.in_cnt, 1);
-    }
-
-    #[test]
-    fn expands_out_list_ranges() {
-        assert_eq!(expand_out_list("Out0,Out1 , Out2"), "Out0, Out1, Out2");
-        assert_eq!(expand_out_list("Out0..Out3"), "Out0, Out1, Out2, Out3");
-        assert_eq!(expand_out_list("A, Out2..4, B"), "A, Out2, Out3, Out4, B");
-        assert_eq!(expand_out_list("Out08..Out10"), "Out08, Out09, Out10");
-        // Not a range we can write out: left as typed
-        assert_eq!(expand_out_list("Out3..Out1"), "Out3..Out1");
-        assert_eq!(expand_out_list("A1..B3"), "A1..B3");
-        assert_eq!(expand_out_list("Out0..Out999"), "Out0..Out999");
     }
 
     #[test]
