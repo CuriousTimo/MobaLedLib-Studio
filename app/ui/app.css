@@ -268,3 +268,7 @@ button { cursor: default; }
 /* Refresh in the upload dialog while it checks (#29) */
 .btn.icon.spin svg { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Upload result and progress (#34) */
+.toast.ok { border-color: #2F6B45; background: #16301F; color: #BFF0CF; font-weight: 600; padding: 12px 20px; }
+.phase { font-size: 12px; min-height: 16px; margin-top: -6px; }

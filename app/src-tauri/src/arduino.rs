@@ -8,6 +8,8 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::bootloader;
+
 /// `Command` for arduino-cli. On Windows it must not open a console window for every call.
 pub(crate) fn cli_command(cli: &Path) -> Command {
     #[allow(unused_mut)]
@@ -254,6 +256,37 @@ fn prepare_sketch(app: &AppHandle, sketch_src: &Path, header: &str) -> Result<Pa
     Ok(work)
 }
 
+/// Ask the Nano on `port` which bootloader it has and return the board type to upload with, as the
+/// Excel tool does with "AutoDet" (#34). A changed board type is sent to the window as a
+/// "board-detected" event, so the layout keeps it. If no bootloader answers, the upload is tried
+/// with the chosen board type, like the Excel tool's "No" answer to its question.
+fn check_bootloader(app: &AppHandle, port: &str, fqbn: &str) -> Result<String, String> {
+    log(app, format!("› Checking which bootloader the Arduino on {port} has…"));
+    match bootloader::detect(&bootloader::Serial { port: port.to_string() }, fqbn) {
+        Ok(Some(found)) => {
+            let detected = found.fqbn();
+            log(app, format!("› Found: {}", found.describe()));
+            if detected != fqbn {
+                log(app, format!("› Board changed to {detected}"));
+                let _ = app.emit("board-detected", detected);
+            }
+            Ok(detected.to_string())
+        }
+        Ok(None) => {
+            log(
+                app,
+                format!(
+                    "› No bootloader answered on {port}. It may be a broken Arduino or the wrong bootloader; trying the upload anyway with {fqbn}."
+                ),
+            );
+            Ok(fqbn.to_string())
+        }
+        Err(e) => Err(format!(
+            "{port} cannot be opened ({e}). It may be used by another program, such as the serial monitor of the Arduino IDE; close it and try again."
+        )),
+    }
+}
+
 fn log(app: &AppHandle, line: impl Into<String>) {
     let _ = app.emit("build-log", line.into());
 }
@@ -268,7 +301,11 @@ pub fn build(app: &AppHandle, header: &str, fqbn: &str, port: Option<&str>) -> R
     let work = prepare_sketch(app, &sketch_src, header)?;
     log(app, format!("› Sketch: {}", work.display()));
 
-    let mut args: Vec<String> = vec!["compile".into(), "--fqbn".into(), fqbn.into()];
+    let fqbn = match port {
+        Some(p) if bootloader::applies_to(fqbn) => check_bootloader(app, p, fqbn)?,
+        _ => fqbn.to_string(),
+    };
+    let mut args: Vec<String> = vec!["compile".into(), "--fqbn".into(), fqbn.clone()];
     if let Some(p) = port {
         args.push("--upload".into());
         args.push("-p".into());

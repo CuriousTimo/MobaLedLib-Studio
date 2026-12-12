@@ -17,3 +17,5 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 which = "7"
+# Without libudev: the port list comes from arduino-cli; this only opens a port (#34)
+serialport = { version = "4", default-features = false }
