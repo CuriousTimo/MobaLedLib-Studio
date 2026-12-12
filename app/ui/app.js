@@ -489,13 +489,13 @@ function renderMain() {
     const err = errorsByRow.get(i);
     return `
       <div class="trow ${r.enabled ? '' : 'off'}" role="row" data-act="row" data-i="${i}" aria-selected="${i === state.sel}">
+        <div class="rownr" title="Row ${i + 1} of the sheet">${i + 1}${err ? `<span class="rowerr" title="${esc(err)}">!</span>` : ''}</div>
         <button class="switch" role="switch" aria-checked="${r.enabled}" aria-label="Enable" data-act="toggle" data-i="${i}"><span></span></button>
         <div class="cell-2"><div class="a">${esc(r.description || (m ? macroTitle(m) : 'Untitled'))}</div><div class="b">${esc(r.filter)}</div></div>
         <div class="cell-2">${triggerCell(r)}</div>
         <div class="cell-2"><div class="a">${esc(m ? macroTitle(m) : (r.macro_text ? r.macro_text.split('(')[0] : '—'))}</div><div class="b mono">${esc(r.macro_text.split('\n')[0])}</div></div>
         <div class="output">${outputCell(r, m, i)}</div>
         <div class="mono muted" style="font-size:12px">${esc(r.distributor || r.plug ? `${r.distributor || '–'} · ${r.plug || '–'}` : '')}</div>
-        <div>${err ? `<span class="rowerr" title="${esc(err)}">!</span>` : ''}</div>
       </div>`;
   }).join('');
 
@@ -522,7 +522,7 @@ function renderMain() {
     </div>
     ${state.view === 'chain' ? chainHtml() : `<div class="table" role="grid">
       <div class="table-inner">
-        <div class="trow thead" role="row"><span>${esc(tx('active'))}</span><span>${esc(tx('description'))}</span><span>${esc(tx(s.protocol === 'Selectrix' ? 'sx_channel' : 'address'))}</span><span>${esc(tx('effect'))}</span><span>Output</span><span>${esc(tx('distributor_plug'))}</span><span></span></div>
+        <div class="trow thead" role="row"><span>#</span><span>${esc(tx('active'))}</span><span>${esc(tx('description'))}</span><span>${esc(tx(s.protocol === 'Selectrix' ? 'sx_channel' : 'address'))}</span><span>${esc(tx('effect'))}</span><span>Output</span><span>${esc(tx('distributor_plug'))}</span></div>
         <div class="tbody">${body || `<div class="empty">${rows().length ? 'No effect matches the filter.' : 'This sheet is empty.'}<br><button class="btn primary" data-act="add">${ICON.plus} Add the first effect</button></div>`}</div>
       </div>
     </div>
