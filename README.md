@@ -5,8 +5,9 @@
 ![MobaLedLib Studio: a station with house lighting, gas lamps, signals and a level crossing](docs/screenshot.png)
 
 > [!WARNING]
-> **Beta.** Version `0.1.0-beta.5` has only been tried on real hardware with Heartbeat effects on an MLL101,
-> and the generated `LEDs_AutoProg.h` has not yet been compared with the output of the Excel tool. Do not rely
+> **Beta.** Version `0.1.0-beta.6` has been tried on real hardware with a first set of effects on an MLL101
+> (see the [changelog](CHANGELOG.md)), and the generated `LEDs_AutoProg.h` has not yet been compared with the
+> output of the Excel tool. Do not rely
 > on it for your layout yet. Test reports are very welcome (see [Help wanted](#help-wanted-testing)).
 
 **📖 Manual:** the [MobaLedLib Studio wiki](https://github.com/CuriousTimo/MobaLedLib-Studio/wiki) explains installation, the editor, the chain view, the simulator and uploading, step by step with screenshots.
@@ -45,7 +46,7 @@ The effect catalog in [`data/catalog.json`](data/catalog.json) (285 effects, 169
 
 ## Features
 
-### Implemented in 0.1.0-beta.5
+### Implemented in 0.1.0-beta.6
 
 **Layouts and files**
 - Layouts saved as readable JSON (`*.json`), with a format id and version for future migrations
@@ -55,7 +56,7 @@ The effect catalog in [`data/catalog.json`](data/catalog.json) (285 effects, 169
 - Export to `.MLL_pgf` V2.0, so a layout can go back into the Excel tool
 - Opening layouts of the Python Program Generator (`.json`, e.g. V5.3.6b) as an import; saving asks for
   a new file, so the original stays as it is
-- Recent files on the start screen, "unsaved changes" indicator
+- Recent files on the start screen and in *File › Open Recent*, "unsaved changes" indicator
 - Native menu bar with keyboard shortcuts, native dialogs, open a file by dropping it onto the window
 - Asks to save unsaved changes before closing, quitting or opening another layout
 
@@ -227,6 +228,13 @@ git push origin v0.1.0-beta.1
 
 GitHub Actions then builds the installers for Windows, macOS (Apple Silicon and Intel) and Linux and the `mll`
 binaries, and attaches them to a draft release. Tags with a suffix are published as pre-releases.
+
+## Contributors
+
+- **Jeroen** ([@Jv0xB](https://github.com/Jv0xB)): testing on real MobaLedLib hardware, bug reports and
+  ideas, the idea and first editor for the graphical view of the LED chain (discussion #7), the shared parts
+  of the module drawings (`data/modules/parts.svg`, from his proposal in discussion #37), and the design of
+  the module drawings.
 
 ## License and credits
 

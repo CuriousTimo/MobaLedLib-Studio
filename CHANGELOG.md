@@ -6,6 +6,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.1.0-beta.6] - 2026-12-12
+
+Tried on real hardware by Jeroen (@Jv0xB) on an MLL101 with two WS2812 (#3): the heartbeats, Constant LED, the
+indicators, Counter, Random switching sequentially, Manipulate LED number, Button not illuminated (1 function),
+Control mainboard LEDs, Reserve LEDs, Logical link and Toggle flip flop. The generated `LEDs_AutoProg.h` has
+still not been compared with the Excel tool's. Nothing in this release changes the header of an existing layout.
+
+### Added
+- Upload to a Nano: Studio detects the old or new bootloader itself, as the Excel tool does, and shows what it is
+  doing and for how long (#34, #50). Not yet tried on a real Nano.
+- *File › Open Recent* with the recently opened layouts (#39).
+- Right-click menu of a sheet with *Layout Settings…* and *Delete Sheet…* (#52), and *Add Effect…* in the
+  right-click menu of a row (#57).
+- Each row of the table starts with its row number in the sheet, the number the messages use; the error mark
+  sits beside it (#61).
+
+### Changed
+- The top of the sheet (filter, Table/Chain, *Add effect*) stays in view while the table scrolls (#57).
+- For an effect without `#InCh`, like the heartbeats, the Inspector disables the address, bit position and type
+  fields (#63).
+- The Inspector shows `Cx` instead of `=> Dialog` for the LED channel (#42), and the group hint names the
+  *Filter* field (#40).
+
+### Fixed
+- Counter: the "…" field (the target variables) kept only the text before the first comma (#55).
+- Logical link: the effect window showed the rooms of House instead of a field for the expression, and the effect
+  could not be added; the number of input channels is now set as the Excel tool does (#60).
+- Windows: the keyboard shortcuts (Ctrl+S, …) did nothing; only the menu worked (#32). Not yet tried on Windows.
+- The search fields put the cursor at the end after each key (#59).
+- Ctrl+F in *Show Generated Code* also searched the table behind the window (#62).
+
 ## [0.1.0-beta.5] - 2026-12-05
 
 Tried on real hardware only with Heartbeat effects on an MLL101 (#3). The header changes only for layouts that use
@@ -157,7 +188,8 @@ First public beta. Untested on real hardware.
 - Effects that set variables (MonoFlop, flip-flops, Counter, Random, RandMux, Schedule, PushButton…) are reported as not supported yet instead of producing a header that doesn't compile
 - Garbled characters in the machine translated effect texts (`Ã¢ â‚¬ Å“`, `â€‹`, `%28%29`, invisible zero-width spaces); `mll extract-catalog` now repairs them
 
-[Unreleased]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.5...HEAD
+[Unreleased]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.6...HEAD
+[0.1.0-beta.6]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.5...v0.1.0-beta.6
 [0.1.0-beta.5]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.4...v0.1.0-beta.5
 [0.1.0-beta.4]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.3...v0.1.0-beta.4
 [0.1.0-beta.3]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.2...v0.1.0-beta.3
