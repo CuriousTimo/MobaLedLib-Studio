@@ -136,7 +136,7 @@ fn next_typ(t: InputType) -> InputType {
 }
 
 /// VBA `Round()` uses banker's rounding.
-fn vba_round(x: f64) -> i64 {
+pub(crate) fn vba_round(x: f64) -> i64 {
     let r = x.round();
     if (x - x.trunc()).abs() == 0.5 && (r as i64) % 2 != 0 {
         (r - x.signum()) as i64
@@ -314,7 +314,7 @@ fn get_bin_inputs(dec_cnt: i64) -> i64 {
 /// Excel's `Evaluate()` as `Get_InCh_Number_w_Err_Msg` uses it on a `Logic()` argument whose "#InCh" was
 /// replaced by 0: a constant expression with numbers, + - * / and brackets. `None` where Excel's
 /// `Evaluate` gives an error (a name or anything else).
-fn evaluate_constant(expr: &str) -> Option<f64> {
+pub(crate) fn evaluate_constant(expr: &str) -> Option<f64> {
     struct P<'a> {
         s: &'a [u8],
         i: usize,

@@ -102,3 +102,15 @@ fn counter_keeps_all_targets() {
     let f = c.fill(def, &v, &[]).unwrap();
     assert_eq!(f.macro_text, "Counter(CM_NORMAL, #InCh, 1, 0, Out0,Out1, Out2)");
 }
+
+#[test]
+fn logic_takes_the_expression() {
+    // #60: the "..." of Logic is one expression, not a list of rooms
+    let c = Catalog::bundled();
+    let def = c.macros.iter().find(|m| m.name == "Logic").unwrap();
+    let f = c.fill(def, &values(&[("DstVar", "Out")]), &["A AND B OR NOT C".into()]).unwrap();
+    assert_eq!(f.macro_text, "Logic(Out, A AND B OR NOT C)");
+    assert_eq!(f.in_cnt, 1);
+    let f = c.fill(def, &values(&[("DstVar", "Out")]), &["#InCh OR #InCh+1 AND NOT B".into()]).unwrap();
+    assert_eq!(f.in_cnt, 2);
+}
