@@ -194,6 +194,12 @@ function addRecent(path, name) {
   const list = recentList().filter((r) => r.path !== path);
   list.unshift({ path, name, at: Date.now() });
   try { localStorage.setItem('mll.recent', JSON.stringify(list.slice(0, 8))); } catch { /* storage unavailable */ }
+  updateRecentMenu();
+}
+
+/** File › Open Recent shows the same list as the start screen (#39). */
+function updateRecentMenu() {
+  invoke('set_recent_menu', { names: recentList().map((r) => r.name || r.path) }).catch(() => { /* no menu */ });
 }
 
 function setDirty(d = true) {
@@ -1893,6 +1899,11 @@ const SHORTCUTS = {
 };
 let lastAction = { id: '', at: 0, from: '' };
 function fromMenuOrKey(id, from) {
+  if (id.startsWith('recent:')) {
+    const r = recentList()[Number(id.slice(7))];
+    if (r && !state.modal?.running) actOpenPath(r.path);
+    return;
+  }
   const now = Date.now();
   if (lastAction.id === id && lastAction.from !== from && now - lastAction.at < 500) return;
   lastAction = { id, at: now, from };
@@ -1972,6 +1983,7 @@ function addModuleParts() {
     return;
   }
   render();
+  updateRecentMenu();
   // A file given at start ("Open with"), and a row and view for documentation screenshots
   const opt = await invoke('startup_options');
   if (opt.file) await actOpenPath(opt.file);
