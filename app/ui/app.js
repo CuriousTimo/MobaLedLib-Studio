@@ -874,6 +874,10 @@ function renderInspector() {
   const m = macroOf(r.macro_text);
   const sx = sheet().protocol === 'Selectrix';
   const params = m ? paramRows(m, r.macro_text) : [];
+  // No #InCh (InCnt 0): the effect can't be switched, the Excel tool reports an address as an error (#63).
+  // A field that already has an address stays editable, so it can be removed.
+  const noInput = !(Number(r.in_cnt) > 0);
+  const lockInput = noInput && !r.address.trim() ? 'disabled title="This effect has no input (#InCh)"' : '';
   el.innerHTML = `
     <div style="display:flex;flex-direction:column;gap:4px">
       <span class="label">${esc(m ? (macroGroups(m)[0] || 'Effect') : 'Effect')}</span>
@@ -894,20 +898,24 @@ function renderInspector() {
       <div class="h">Trigger</div>
       <div class="grid2">
         <label class="field">${esc(tx(sx ? 'sx_channel' : 'address'))}
-          <input class="input mono" data-bind="address" value="${esc(r.address)}" placeholder="always on"></label>
-        ${sx ? `<label class="field">${esc(tx('bit_pos'))}<input class="input mono" data-bind="bit_pos" value="${esc(r.bit_pos)}"></label>` : `
+          <input class="input mono" data-bind="address" value="${esc(r.address)}" placeholder="${noInput ? 'no input' : 'always on'}" ${lockInput}></label>
+        ${sx ? `<label class="field">${esc(tx('bit_pos'))}<input class="input mono" data-bind="bit_pos" value="${esc(r.bit_pos)}" ${lockInput}></label>` : `
         <label class="field">${esc(tx('type'))}
-          <select class="select" data-bind="input_type">
+          <select class="select" data-bind="input_type" ${lockInput}>
             <option value="">—</option>
             ${INPUT_TYPES.map(([v, l]) => `<option value="${v}" ${r.input_type === v ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}
           </select></label>`}
       </div>
-      ${sx ? `<label class="field">${esc(tx('type'))}<select class="select" data-bind="input_type"><option value="">—</option>${INPUT_TYPES.map(([v, l]) => `<option value="${v}" ${r.input_type === v ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}</select></label>` : ''}
+      ${sx ? `<label class="field">${esc(tx('type'))}<select class="select" data-bind="input_type" ${lockInput}><option value="">—</option>${INPUT_TYPES.map(([v, l]) => `<option value="${v}" ${r.input_type === v ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}</select></label>` : ''}
       <div class="grid2">
         <label class="field">${esc(tx('start_value'))}<input class="input mono" data-bind="start_value" value="${esc(r.start_value)}" placeholder="0"></label>
         <label class="field">${esc(tx('filter'))}<input class="input" data-bind="filter" value="${esc(r.filter)}" placeholder="e.g. Station"></label>
       </div>
-      <div class="hint">Uses ${r.in_cnt} input channel${r.in_cnt === 1 ? '' : 's'}. An empty address keeps the effect always on.</div>
+      <div class="hint">${noInput
+        ? (r.address.trim()
+          ? 'This effect has no input (#InCh), so it is always on and can’t be switched. Remove the address.'
+          : 'This effect has no input (#InCh), so it is always on and can’t be switched.')
+        : `Uses ${r.in_cnt} input channel${r.in_cnt === 1 ? '' : 's'}. An empty address keeps the effect always on.`}</div>
     </div>
 
     <div class="section">
