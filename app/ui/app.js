@@ -1838,13 +1838,20 @@ document.addEventListener('input', (ev) => {
   const el = ev.target;
   if (el.dataset.bind) bindRow(el);
   else if (el.dataset.set && el.type !== 'checkbox' && el.tagName !== 'SELECT') bindSetting(el);
-  else if (el.id === 'query') { rememberSel(); state.query = el.value; keepSelVisible(); renderMain(); renderInspector(); renderDiag(); $('#query').focus(); $('#query').setSelectionRange(el.value.length, el.value.length); }
+  else if (el.id === 'query') {
+    const [a, b] = [el.selectionStart, el.selectionEnd];
+    rememberSel(); state.query = el.value; keepSelVisible(); renderMain(); renderInspector(); renderDiag();
+    const q = $('#query');
+    q.focus();
+    q.setSelectionRange(a, b); // where the cursor was, not the end (#59)
+  }
   else if (el.id === 'sheet-name') { sheet().name = el.value; setDirty(true); renderSidebar(); }
   else if (el.id === 'picker-q') {
+    const [a, b] = [el.selectionStart, el.selectionEnd];
     state.modal.q = el.value;
     renderModal();
     const q = $('#picker-q');
-    q.setSelectionRange(q.value.length, q.value.length);
+    q.setSelectionRange(a, b); // where the cursor was, not the end (#59)
   } else if (el.dataset.rest != null) state.modal.extra = [el.value];
   else if (el.dataset.pv) state.modal.values[el.dataset.pv] = el.value;
 });
