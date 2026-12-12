@@ -306,6 +306,8 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         &[
             &item("new", "New Layout", Some("CmdOrCtrl+N"))?,
             &item("open", "Open…", Some("CmdOrCtrl+O"))?,
+            // Filled by the frontend with set_recent_menu (#39)
+            &Submenu::with_id(app, RECENT_MENU, "Open Recent", false)?,
             &sep()?,
             &item("save", "Save", Some("CmdOrCtrl+S"))?,
             &item("saveas", "Save As…", Some("CmdOrCtrl+Shift+S"))?,
@@ -425,6 +427,42 @@ fn show_about<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Id of the File › Open Recent submenu; its items are "recent:<index in the frontend's list>".
+const RECENT_MENU: &str = "recent-menu";
+
+/// Fill File › Open Recent with the recently opened layouts (#39). The list itself is kept by
+/// the frontend; choosing an item sends "recent:<index>" as a menu event.
+#[tauri::command]
+fn set_recent_menu<R: Runtime>(app: AppHandle<R>, names: Vec<String>) -> Result<(), String> {
+    let Some(menu) = app.menu() else { return Ok(()) };
+    let Some(sub) = find_submenu(&menu.items().map_err(|e| e.to_string())?, RECENT_MENU) else {
+        return Ok(());
+    };
+    for item in sub.items().map_err(|e| e.to_string())? {
+        sub.remove(&item).map_err(|e| e.to_string())?;
+    }
+    for (i, name) in names.iter().enumerate() {
+        let item =
+            MenuItem::with_id(&app, format!("recent:{i}"), name, true, None::<&str>).map_err(|e| e.to_string())?;
+        sub.append(&item).map_err(|e| e.to_string())?;
+    }
+    sub.set_enabled(!names.is_empty()).map_err(|e| e.to_string())
+}
+
+fn find_submenu<R: Runtime>(items: &[tauri::menu::MenuItemKind<R>], id: &str) -> Option<Submenu<R>> {
+    for item in items {
+        if let tauri::menu::MenuItemKind::Submenu(sub) = item {
+            if sub.id().as_ref() == id {
+                return Some(sub.clone());
+            }
+            if let Some(found) = sub.items().ok().and_then(|inner| find_submenu(&inner, id)) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
 /// Right-click menu of an effect row. Its items use the ids of the Effect menu with a "ctx-" prefix.
 #[tauri::command]
 fn effect_menu<R: Runtime>(
@@ -535,6 +573,7 @@ fn main() {
             close_window,
             effect_menu,
             sheet_menu,
+            set_recent_menu,
             about_info,
         ])
         .run(tauri::generate_context!())
