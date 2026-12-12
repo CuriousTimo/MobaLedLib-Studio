@@ -947,6 +947,13 @@ function renderDiag() {
   el.innerHTML = msgs.length ? `<div class="diag" style="white-space:pre-line">${msgs.map(esc).join('<br>')}</div>` : '';
 }
 
+/** A parameter's label in the chosen language. The workbook labels the LED channel (Cx) "=> Dialog",
+ *  which only made sense in Excel's dialog: there the name is shown, also in the Inspector (#42). */
+function paramLabel(n) {
+  const l = paramText(cat.params.get(n)).label;
+  return l && l !== '=> Dialog' ? l : n;
+}
+
 /** Parameter label/value pairs of a filled macro call, for display. */
 function paramRows(m, text) {
   const names = protoParams(m.prototype);
@@ -962,12 +969,12 @@ function paramRows(m, text) {
     if (n === 'OutList') {
       // Counter's targets: all arguments from here on, not only the first
       const rest = args.slice(ai);
-      if (rest.length) out.push({ label: paramText(cat.params.get(n)).label || n, value: rest.join(', ') });
+      if (rest.length) out.push({ label: paramLabel(n), value: rest.join(', ') });
       break;
     }
     const v = args[ai++];
     if (n === 'LED' || n === 'B_LED' || n === 'InCh' || v == null) continue;
-    out.push({ label: paramText(cat.params.get(n)).label || n, value: v });
+    out.push({ label: paramLabel(n), value: v });
   }
   return out;
 }
@@ -1239,7 +1246,7 @@ function pickerDetail(m, def) {
   const fields = names.map((n) => {
     const p = cat.params.get(n);
     const pt = paramText(p);
-    const label = pt.label && pt.label !== '=> Dialog' ? pt.label : n;
+    const label = paramLabel(n);
     const v = m.values[n] ?? '';
     let input;
     if (p?.type === 'CX') {
