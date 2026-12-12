@@ -1912,6 +1912,14 @@ document.addEventListener('keydown', (ev) => {
 document.addEventListener('contextmenu', (ev) => {
   if (ev.target.closest('input, textarea, [contenteditable]')) return;
   ev.preventDefault();
+  // A sheet gets its own menu (Layout Settings, Delete Sheet) (#52)
+  const sh = ev.target.closest('.navitem[data-act="sheet"]');
+  if (sh && !state.modal) {
+    const i = Number(sh.dataset.i);
+    if (state.sheet !== i) perform('sheet', null, i);
+    invoke('sheet_menu', { count: state.layout.sheets.length }).catch((e) => toast(errText(e), true));
+    return;
+  }
   const row = ev.target.closest('.trow[data-act="row"]');
   if (!row || state.modal) return;
   const i = Number(row.dataset.i);
