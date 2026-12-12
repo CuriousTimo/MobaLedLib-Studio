@@ -1835,8 +1835,35 @@ document.addEventListener('change', (ev) => {
 });
 
 // Keyboard shortcuts come from the native menu (see build_menu in main.rs).
+// The shortcuts of the native menu (main.rs build_menu). On Windows the web view gets the keys
+// and the menu never sees them (#32), so the page handles them too. A key that reaches both is
+// run once: see fromMenuOrKey().
+const IS_MAC = /Mac/.test(navigator.platform);
+const SHORTCUTS = {
+  KeyN: 'new', KeyO: 'open', KeyS: 'save', 'Shift+KeyS': 'saveas', KeyI: 'import', KeyE: 'export',
+  Comma: 'settings', 'Shift+KeyN': 'add', KeyD: 'dup', 'Shift+KeyH': 'header', KeyU: 'upload',
+};
+let lastAction = { id: '', at: 0, from: '' };
+function fromMenuOrKey(id, from) {
+  const now = Date.now();
+  if (lastAction.id === id && lastAction.from !== from && now - lastAction.at < 500) return;
+  lastAction = { id, at: now, from };
+  if (state.modal?.running) return;
+  perform(id);
+}
+
 document.addEventListener('keydown', (ev) => {
-  if (ev.key === 'Escape' && state.modal && !state.modal.running) closeModal();
+  if (ev.key === 'Escape' && state.modal && !state.modal.running) { closeModal(); return; }
+  const mod = IS_MAC ? ev.metaKey : ev.ctrlKey;
+  let id = null;
+  if (mod && !ev.altKey) id = SHORTCUTS[(ev.shiftKey ? 'Shift+' : '') + ev.code];
+  else if (ev.altKey && !mod && !ev.shiftKey && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) {
+    // Alt+Down opens a select's list; leave keys in form fields alone
+    if (!ev.target.closest('input, select, textarea')) id = ev.key === 'ArrowUp' ? 'up' : 'down';
+  }
+  if (!id) return;
+  ev.preventDefault();
+  fromMenuOrKey(id, 'key');
 });
 
 // Native apps have no browser context menu ("Reload", "Inspect"); keep it only where text can be edited.
@@ -1851,10 +1878,7 @@ document.addEventListener('contextmenu', (ev) => {
   invoke('effect_menu', { index: i, count: rows().length }).catch((e) => toast(errText(e), true));
 });
 
-listen('menu', (ev) => {
-  if (state.modal?.running) return;
-  perform(ev.payload);
-});
+listen('menu', (ev) => fromMenuOrKey(ev.payload, 'menu'));
 
 listen('close-requested', async () => {
   if (await guardUnsaved()) invoke('close_window');
