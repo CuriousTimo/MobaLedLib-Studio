@@ -92,3 +92,13 @@ fn color_fields_become_separate_arguments() {
         "PushButton_RGB_0_1(#LED, #InCh, SI_LocalVar, 1, 0, 1, 0, 30 Sek, 10, 0, 0, 0, 127, 0, 0, 0, 0)"
     );
 }
+
+#[test]
+fn counter_keeps_all_targets() {
+    // #55: the "…" field (OutList) is a comma list and goes into the macro as typed
+    let c = Catalog::bundled();
+    let def = c.macros.iter().find(|m| m.name == "Counter").unwrap();
+    let v = values(&[("CtrMode", "CM_NORMAL"), ("Enable", "1"), ("TimeOut", "0"), ("OutList", "Out0,Out1, Out2")]);
+    let f = c.fill(def, &v, &[]).unwrap();
+    assert_eq!(f.macro_text, "Counter(CM_NORMAL, #InCh, 1, 0, Out0,Out1, Out2)");
+}

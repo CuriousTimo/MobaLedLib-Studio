@@ -951,6 +951,12 @@ function paramRows(m, text) {
       if (rest.length) out.push({ label: m.dialog === 'House' ? 'Rooms' : 'Values', value: rest.join(', ') });
       break;
     }
+    if (n === 'OutList') {
+      // Counter's targets: all arguments from here on, not only the first
+      const rest = args.slice(ai);
+      if (rest.length) out.push({ label: paramText(cat.params.get(n)).label || n, value: rest.join(', ') });
+      break;
+    }
     const v = args[ai++];
     if (n === 'LED' || n === 'B_LED' || n === 'InCh' || v == null) continue;
     out.push({ label: paramText(cat.params.get(n)).label || n, value: v });
@@ -1119,7 +1125,8 @@ function selectMacro(m, def, existing) {
       m.extra = args ? args.slice(ai) : (def.name.startsWith('GasLight') ? ['GAS_LIGHT', 'GAS_LIGHT'] : ['ROOM_DARK', 'ROOM_BRIGHT', 'ROOM_WARM_W']);
       break;
     }
-    const v = args ? args[ai] : undefined;
+    // Counter's targets (OutList) are all arguments from here on, not only the first
+    const v = args ? (n === 'OutList' ? (args.length > ai ? args.slice(ai).join(', ') : undefined) : args[ai]) : undefined;
     ai++;
     if (n === 'LED' || n === 'B_LED' || n === 'InCh' || n === '' || n.startsWith('#')) continue;
     const p = cat.params.get(n);
