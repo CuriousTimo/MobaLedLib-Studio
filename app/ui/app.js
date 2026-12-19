@@ -1525,6 +1525,8 @@ async function pickerApply() {
     const f = await invoke('fill_macro', { name: def.name, values: m.values, extra: m.extra });
     if (m.edit >= 0) {
       const r = rows()[m.edit];
+      // a comment row is inactive; once it gets an effect, the effect should run
+      if (isComment(r)) r.enabled = true;
       Object.assign(r, { macro_text: f.macro_text, leds: f.leds, in_cnt: f.in_cnt, loc_in_ch: f.loc_in_ch });
       if (f.in_cnt > 0 && !r.input_type) r.input_type = f.in_cnt > 1 ? 'red' : 'on_off';
     } else {
