@@ -1057,7 +1057,7 @@
       "text": {
         "da": {
           "group": "Lys | Lyseffekter",
-          "title": "Fyrtårn",
+          "title": "Signallys",
           "short": "Denne makro genererer det blinkende mønster af en vindmølle.",
           "long": "Denne makro genererer det blinkende mønster af en vindmølle. Lyset er tændt i et sekund, derefter slukket i et halvt sekund og derefter igen tændt et sekund. Dette efterfølges af en pause på 1,5 sekunder."
         },
@@ -1069,31 +1069,31 @@
         },
         "en": {
           "group": "Light | Light effects",
-          "title": "Lighthouse",
+          "title": "Beacon",
           "short": "This macro generates the blinking pattern of a wind turbine.",
           "long": "This macro generates the blinking pattern of a wind turbine. The light is on for a second, then off for half a second, and then on again for a second. This is followed by a pause of 1.5 seconds."
         },
         "es": {
           "group": "Luz | Efectos de luz",
-          "title": "Faro",
+          "title": "Baliza luminosa",
           "short": "Esta macro genera el patrón de parpadeo de una turbina eólica.",
           "long": "Esta macro genera el patrón de parpadeo de una turbina eólica. La luz se enciende por un segundo, luego se apaga durante medio segundo y luego se vuelve a encender por un segundo. Esto es seguido por una pausa de 1,5 segundos."
         },
         "fr": {
           "group": "Léger | Effets de lumière",
-          "title": "Phare",
+          "title": "Balise lumineuse",
           "short": "Cette macro génère le motif de clignotement d'une éolienne.",
           "long": "Cette macro génère le motif de clignotement d'une éolienne. La lumière est allumée pendant une seconde, puis éteinte pendant une demi-seconde, puis rallumée pendant une seconde. Ceci est suivi d'une pause de 1,5 seconde."
         },
         "it": {
           "group": "Leggero | Effetti di luce",
-          "title": "Faro",
+          "title": "Luce di segnalazione",
           "short": "Questa macro genera lo schema lampeggiante di una turbina eolica.",
           "long": "Questa macro genera lo schema lampeggiante di una turbina eolica. La luce si accende per un secondo, quindi si spegne per mezzo secondo, quindi si riaccende per un secondo. Segue una pausa di 1,5 secondi."
         },
         "nl": {
           "group": "Licht | Lichteffecten",
-          "title": "Vuurtoren",
+          "title": "Baken",
           "short": "Deze macro genereert het knipperpatroon van een windturbine.",
           "long": "Deze macro genereert het knipperpatroon van een windturbine. Het licht is een seconde aan, dan een halve seconde uit en daarna weer een seconde lang. Dit wordt gevolgd door een pauze van 1,5 seconden."
         }
@@ -17344,43 +17344,43 @@
       "text": {
         "da": {
           "group": "Konfiguration | prøve",
-          "title": "som ovenfor plus serielle lydmoduler",
+          "title": "Vis interface-telegrammer og meddelelser fra lydmoduler",
           "short": "Visning af yderligere meddelelser ved brug af serielle lydmoduler, der er sluttet til hovedpaltinen.",
           "long": "Med denne parameter vises kommandoerne og handlingerne på den serielle monitor på Arduino IDE (baud rate 115200). Dette kan bruges til at bestemme, hvilke lydkommandoer der behandles, og hvilke data der sendes til lydmodulerne via det serielle interface. Bemærk: Den serielle skærm skal være lukket, når data sendes til Arduino. \r\n Definitionen er bit-kodet, værdierne er defineret som følger: \r\n \r\n 1 Visning af den generiske kommando behandling \r\n 2 Visning af lydkommando behandling \r\n 4 Visning af lyd kommando detaljer \r\n 8 Visning af de serielle data \r\n (med lydmoduler af typen JQ6500_AA dette er ikke muligt på Arduino Nano muligt) \r\n 128 Visning af den generiske kommandotjek \r\n (kun for eksperter) \r\n \r\n \r\n Værdierne kan tilføjes. \r\n f.eks. #definer DEBUG_SOUND_CHANNEL 15"
         },
         "de": {
           "group": "Konfiguration | Test",
-          "title": "wie oben plus serielle Soundmodule",
+          "title": "Interface-Telegramme und Soundmodul-Meldungen anzeigen",
           "short": "Anzeige von zusätzlichen Meldungen bei der Verwendung von seriellen Sound Modulen, die an Hauptplatine angeschlossen sind.",
           "long": "Mit diesem Parameter werden die Kommands und Aktionen auf dem seriellen Monitor der Arduino IDE angezeigt (Baudrate 115200). Damit kann ermittelt werden, welche Sound Befehle verarbeitet werden und welche Daten über die serielle Schnittstelle an die Soundmodule geschickt werden. Achtung: Der serielle Monitor muss geschlossen werden wenn Daten zum Arduino geschickt werden.\r\nDie Definition is Bitkodiert, die Werte sind so definiert:\r\n\r\n1   Anzeige der generischen Kommandoverarbeitung\r\n2   Anzeige der Sound Kommandoverarbeitung\r\n4   Anzeige der Sound Kommandodetails\r\n8   Anzeige der seriellen Daten\r\n    (mit Soundmodulen vom Type JQ6500_AA ist das am Arduino Nano nicht möglich)\r\n128 Anzeige der generischen Kommandoprüfung \r\n    (nur für Experten)\r\n    \r\n\r\nDie Werte können miteinander addiert werden.\r\nz.B. #define DEBUG_SOUND_CHANNEL 15"
         },
         "en": {
           "group": "Configuration | test",
-          "title": "as above plus serial sound modules",
+          "title": "Show interface telegrams and sound module messages",
           "short": "Display of additional messages when using serial sound modules that are connected to the main circuit board.",
           "long": "With this parameter the commands and actions are displayed on the serial monitor of the Arduino IDE (baud rate 115200). This can be used to determine which sound commands are processed and which data are sent to the sound modules via the serial interface. Attention: The serial monitor must be closed when sending data to the Arduino. \r\n The definition is bit-coded, the values are defined as follows: \r\n \r\n 1 Display of the generic command processing \r\n 2 Display of the sound command processing \r\n 4 Display of the sound command details \r\n 8 Display of the serial data \r\n (with sound modules of type JQ6500_AA this is not on the Arduino Nano possible) \r\n 128 Display of the generic command check \r\n (only for experts) \r\n \r\n \r\n The values can be added together. \r\n e.g. #define DEBUG_SOUND_CHANNEL 15"
         },
         "es": {
           "group": "Configuración | prueba",
-          "title": "como arriba más módulos de sonido en serie",
+          "title": "Mostrar telegramas de interfaz y mensajes de módulos de sonido",
           "short": "Visualización de mensajes adicionales cuando se utilizan módulos de sonido en serie que están conectados a la placa de circuito principal.",
           "long": "Con este parámetro, los comandos y acciones se muestran en el monitor serial del Arduino IDE (velocidad en baudios 115200). Esto se puede utilizar para determinar qué comandos de sonido se procesan y qué datos se envían a los módulos de sonido a través de la interfaz en serie. Atención: El monitor serial debe estar cerrado al enviar datos al Arduino. \r\n La definición está codificada en bits, los valores se definen de la siguiente manera: \r\n \r\n 1 Visualización del procesamiento de comandos genéricos \r\n 2 Visualización del procesamiento de comandos de sonido \r\n 4 Visualización de los detalles del comando de sonido \r\n 8 Visualización de los datos de serie \r\n (con módulos de sonido de tipo JQ6500_AA esto no es posible en el Arduino Nano) \r\n 128 Visualización del comando genérico comprobar \r\n (solo para expertos) \r\n \r\n \r\n Los valores se pueden sumar. \r\n, p. Ej. #define DEBUG_SOUND_CHANNEL 15"
         },
         "fr": {
           "group": "Configuration | test",
-          "title": "comme ci-dessus plus modules de sons en série",
+          "title": "Afficher les télégrammes d'interface et les messages des modules de sons",
           "short": "Affichage de messages supplémentaires lors de l'utilisation de modules de sons série connectés à la carte de circuit imprimé principale.",
           "long": "Avec ce paramètre, les commandes et les actions sont affichées sur le moniteur série de l'IDE Arduino (débit en bauds 115200). Cela peut être utilisé pour déterminer quelles commandes sonores sont traitées et quelles données sont envoyées aux modules de sons via l'interface série. Attention : le moniteur série doit être fermé lors de l'envoi de données à l'Arduino. \r\n La définition est codée en bits, les valeurs sont définies comme suit : \r\n \r\n 1 Affichage du traitement de commande générique \r\n 2 Affichage du traitement de commande son \r\n 4 Affichage du détail de la commande son \r\n 8 Affichage de les données série \r\n (avec les modules de sons de type JQ6500_AA ce n'est pas possible sur l'Arduino Nano) \r\n 128 Affichage de la commande générique check \r\n (uniquement pour les experts) \r\n \r\n \r\n Les valeurs peuvent être additionnées. \r\n par ex. #define DEBUG_SOUND_CHANNEL 15"
         },
         "it": {
           "group": "Configurazione | test",
-          "title": "come sopra più moduli sonori seriali",
+          "title": "Mostra telegrammi d'interfaccia e messaggi dei moduli sonori",
           "short": "Visualizzazione di messaggi aggiuntivi quando si utilizzano moduli sonori seriali collegati alla scheda principale.",
           "long": "Con questo parametro vengono visualizzati i comandi e le azioni sul monitor seriale dell'IDE Arduino (baud rate 115200). Questo può essere utilizzato per determinare quali comandi sonori vengono elaborati e quali dati vengono inviati ai moduli sonori tramite l'interfaccia seriale. Attenzione: il monitor seriale deve essere chiuso quando si inviano dati ad Arduino. \r\n La definizione è codificata a bit, i valori “” sono definiti come segue: \r\n \r\n 1 Visualizzazione dell'elaborazione del comando generico \r\n 2 Visualizzazione dell'elaborazione del comando sonoro \r\n 4 Visualizzazione dei dettagli del comando sonoro \r\n 8 Visualizzazione del i dati seriali \r\n (con moduli sonori di tipo JQ6500_AA questo non è possibile su Arduino Nano) \r\n 128 Visualizzazione del comando generico verifica \r\n (solo per esperti) \r\n \r\n \r\n I valori “” possono essere sommati. \r\n ad es. #define DEBUG_SOUND_CHANNEL 15"
         },
         "nl": {
           "group": "Configuratie | toets",
-          "title": "zoals hierboven plus seriële geluidsmodules",
+          "title": "Toon interface-telegrammen en meldingen van geluidsmodules",
           "short": "Weergave van extra berichten bij gebruik van seriële geluidsmodules die zijn aangesloten op de hoofdprintplaat.",
           "long": "Met deze parameter worden de commando's en acties weergegeven op de seriële monitor van de Arduino IDE (baudrate 115200). Hiermee kan worden bepaald welke geluidscommando's worden verwerkt en welke data via de seriële interface naar de geluidsmodules worden gestuurd. Let op: De seriële monitor moet gesloten zijn bij het verzenden van gegevens naar de Arduino. \r\n De definitie is bit-gecodeerd, de waarden worden als volgt gedefinieerd: \r\n \r\n 1 Weergave van de generieke commandoverwerking \r\n 2 Weergave van de geluidscommandoverwerking \r\n 4 Weergave van de geluidscommandodetails \r\n 8 Weergave van de seriële data \r\n (bij geluidsmodules van het type JQ6500_AA is dit niet op de Arduino Nano mogelijk) \r\n 128 Weergave van het generieke commando check \r\n (alleen voor experts) \r\n \r\n \r\n De waarden kunnen bij elkaar worden opgeteld. \r\n bijv. #definieer DEBUG_SOUND_CHANNEL 15"
         }
@@ -17553,7 +17553,7 @@
       "type": "Time",
       "min": "0",
       "max": "1048560",
-      "default": "5 Sek",
+      "default": "5 Sec",
       "options": "",
       "text": {
         "da": {
@@ -17565,7 +17565,7 @@
           "hint": "Die Zeit wird in Millisekunden angegeben. Es können aber auch „Sec“ oder „Min“ angehängt werden. Die Maximale Zeit beträgt 17 Minuten (1048560 ms)."
         },
         "en": {
-          "label": "shutdown",
+          "label": "Shutdown",
           "hint": "The time is given in milliseconds. However, \"Sec\" or \"Min\" can also be added. The maximum time is 17 minutes (1048560 ms)."
         },
         "es": {
@@ -17591,7 +17591,7 @@
       "type": "Time",
       "min": "0",
       "max": "1048560",
-      "default": "30 Sek",
+      "default": "30 Sec",
       "options": "",
       "text": {
         "da": {
@@ -17603,7 +17603,7 @@
           "hint": "Die Zeit wird in Millisekunden angegeben. Es können aber auch „Sec“ oder „Min“ angehängt werden. Die Maximale Zeit beträgt 17 Minuten (1048560 ms)."
         },
         "en": {
-          "label": "shutdown",
+          "label": "Shutdown",
           "hint": "The time is given in milliseconds. However, \"Sec\" or \"Min\" can also be added. The maximum time is 17 minutes (1048560 ms)."
         },
         "es": {
@@ -17641,7 +17641,7 @@
           "hint": "Die Zeit wird in Millisekunden angegeben. Es können aber auch „Sec“ oder „Min“ angehängt werden. Die Maximale Zeit beträgt 17 Minuten (1048560 ms)."
         },
         "en": {
-          "label": "duration",
+          "label": "Duration",
           "hint": "The time is given in milliseconds. However, \"Sec\" or \"Min\" can also be added. The maximum time is 17 minutes (1048560 ms)."
         },
         "es": {
@@ -18237,7 +18237,7 @@
       "type": "Time",
       "min": "0",
       "max": "1048560",
-      "default": "5 Sek",
+      "default": "5 Sec",
       "options": "",
       "text": {
         "da": {
@@ -18275,7 +18275,7 @@
       "type": "Time",
       "min": "0",
       "max": "1048560",
-      "default": "120 Sek",
+      "default": "120 Sec",
       "options": "",
       "text": {
         "da": {
@@ -18515,7 +18515,7 @@
           "hint": "Anzahl der Schritte um welche die Lautstärke verringert/erhöht werden soll"
         },
         "en": {
-          "label": "steps",
+          "label": "Steps",
           "hint": "Number of steps by which the volume should be reduced / increased"
         },
         "es": {
@@ -18617,7 +18617,7 @@
       "type": "Time",
       "min": "1",
       "max": "2097120",
-      "default": "1 Sek",
+      "default": "1 Sec",
       "options": "",
       "text": {
         "da": {
@@ -18629,7 +18629,7 @@
           "hint": "Die Periode wird in Millisekunden angegeben. Es können aber auch „Sec“ oder „Min“ angehängt werden. Die Maximalperiode beträgt zwei Minuten (131070 ms)."
         },
         "en": {
-          "label": "period",
+          "label": "Period",
           "hint": "The period is given in milliseconds. However, \"Sec\" or \"Min\" can also be added. The maximum period is two minutes (131070 ms)."
         },
         "es": {
@@ -18655,7 +18655,7 @@
       "type": "Time",
       "min": "1",
       "max": "1048560",
-      "default": "2 Sek",
+      "default": "2 Sec",
       "options": "",
       "text": {
         "da": {
@@ -18693,7 +18693,7 @@
       "type": "Time",
       "min": "1",
       "max": "1048560",
-      "default": "10 Sek",
+      "default": "10 Sec",
       "options": "",
       "text": {
         "da": {
@@ -18769,7 +18769,7 @@
       "type": "Time",
       "min": "1",
       "max": "1048560",
-      "default": "0.5 Sek",
+      "default": "0.5 Sec",
       "options": "",
       "text": {
         "da": {
@@ -18781,7 +18781,7 @@
           "hint": "Die Zeit wird in Millisekunden angegeben. Es können aber auch „Sec“ oder „Min“ angehängt werden. Die Maximale Zeit beträgt 17 Minuten (1048560 ms)."
         },
         "en": {
-          "label": "break time",
+          "label": "Break time",
           "hint": "The time is given in milliseconds. However, \"Sec\" or \"Min\" can also be added. The maximum time is 17 minutes (1048560 ms)."
         },
         "es": {
@@ -18807,7 +18807,7 @@
       "type": "Time",
       "min": "1",
       "max": "1048560",
-      "default": "0.5 Sek",
+      "default": "0.5 Sec",
       "options": "",
       "text": {
         "da": {
@@ -19123,7 +19123,7 @@
           "hint": "Helligkeit der Feuersimulation"
         },
         "en": {
-          "label": "brightness",
+          "label": "Brightness",
           "hint": "Brightness of the fire simulation"
         },
         "es": {
@@ -19275,7 +19275,7 @@
           "hint": "(Helligkeits-) Wert ab dem die Schedule Funktion aktiv ist"
         },
         "en": {
-          "label": "start value",
+          "label": "Start value",
           "hint": "(Brightness) value from which the schedule function is active"
         },
         "es": {
@@ -19313,7 +19313,7 @@
           "hint": "(Helligkeits-) Wert ab dem die Schedule Funktion nicht mehr aktiv ist"
         },
         "en": {
-          "label": "full scale",
+          "label": "Full scale",
           "hint": "(Brightness) value from which the schedule function is no longer active"
         },
         "es": {
@@ -20631,7 +20631,7 @@
       "type": "Time",
       "min": "1",
       "max": "1048560",
-      "default": "1 Sek",
+      "default": "1 Sec",
       "options": "",
       "text": {
         "da": {
@@ -20669,7 +20669,7 @@
       "type": "Time",
       "min": "1",
       "max": "1048560",
-      "default": "3 Sek",
+      "default": "3 Sec",
       "options": "",
       "text": {
         "da": {
@@ -21581,7 +21581,7 @@
       "type": "Time",
       "min": "1",
       "max": "65535",
-      "default": "10 Sek",
+      "default": "10 Sec",
       "options": "",
       "text": {
         "da": {
@@ -22189,7 +22189,7 @@
       "type": "Time",
       "min": "0",
       "max": "1048560",
-      "default": "3 Sek",
+      "default": "3 Sec",
       "options": "",
       "text": {
         "da": {
@@ -22227,7 +22227,7 @@
       "type": "Time",
       "min": "0",
       "max": "1048560",
-      "default": "30 Sek",
+      "default": "30 Sec",
       "options": "",
       "text": {
         "da": {
@@ -22481,7 +22481,7 @@
           "hint": "Offset der DCC/CAN/SX Adresse"
         },
         "en": {
-          "label": "address offset",
+          "label": "Address offset",
           "hint": "Offset of the DCC/CAN/SX address"
         },
         "es": {
@@ -23535,7 +23535,7 @@
           "hint": "Names des Konfigurationsblatts"
         },
         "en": {
-          "label": "sheet name",
+          "label": "Sheet name",
           "hint": "Configuration Sheet Names"
         },
         "es": {
@@ -23573,7 +23573,7 @@
           "hint": "Zeitverzögerung des Farbwechsels._x000D_\r\nJe höher der Wert desto langsamer der Farbwechsel."
         },
         "en": {
-          "label": "speed",
+          "label": "Speed",
           "hint": "Time delay of the color change. _x000D_\r\n The higher the value, the slower the color change."
         },
         "es": {
@@ -23611,7 +23611,7 @@
           "hint": "Helligkeit des Farbrings"
         },
         "en": {
-          "label": "brightness",
+          "label": "Brightness",
           "hint": "brightness of the color ring"
         },
         "es": {

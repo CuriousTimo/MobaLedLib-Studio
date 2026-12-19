@@ -43,6 +43,8 @@ The behavior is ported from the VBA code and data sheets of:
 The effect catalog in [`data/catalog.json`](data/catalog.json) (285 effects, 169 parameter descriptions,
 3 platforms, texts in 7 languages) was extracted from that workbook's hidden sheets `Lib_Macros`,
 `Par_Description`, `Platform_Parameters` and `Languages` with `mll extract-catalog`.
+The extraction corrects a few spelling mistakes of the workbook (#38): see `correct` in
+[`crates/mll-cli/src/extract.rs`](crates/mll-cli/src/extract.rs).
 
 ## Features
 
