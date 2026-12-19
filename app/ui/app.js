@@ -760,9 +760,9 @@ function outputCell(r, m, i) {
   const n = parseInt(leds, 10) || 0;
   if (n < 0) {
     // Next_LED(-1) and the like: the LED pointer goes back, so the next row writes LEDs again
-    const back = `Back ${-n} LED${n === -1 ? '' : 's'}`;
-    const reuse = start == null ? '' : ` · next row reuses #${start + n}${n === -1 ? '' : `–${start - 1}`}`;
-    return `${ICON.logic}<span title="The following row writes to LEDs already used above">${back}${reuse}</span>`;
+    const leds = start == null ? '' : `#${start + n}${n === -1 ? '' : `–${start - 1}`}`;
+    const tip = `Goes back ${-n} LED${n === -1 ? '' : 's'}: the next row writes to ${leds ? `LED ${leds}` : 'LEDs'} again`;
+    return `${ICON.logic}<span title="${esc(tip)}">Back ${-n}${leds ? ` · reuses ${leds}` : ''}</span>`;
   }
   const dots = '<span></span>'.repeat(Math.min(Math.max(n, 1), 5));
   return `<span class="leddots">${dots}</span><span>${n} LED${n === 1 ? '' : 's'}${pos}</span>`;
