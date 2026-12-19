@@ -211,7 +211,9 @@ button { cursor: default; }
 .welcome h1 { margin: 0; font-size: 28px; letter-spacing: -.02em; }
 .recent { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-radius: 8px; border: 0; background: transparent; text-align: left; width: 100%; }
 .recent:hover { background: var(--raised); }
-.recent .p { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent .p { display: flex; min-width: 0; font-family: var(--mono); font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent .p .dir { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+.recent .p .file { white-space: nowrap; flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
 .card { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); text-align: left; }
 .card[aria-checked="true"] { background: #1A1712; border-color: var(--accent); }
