@@ -294,6 +294,21 @@ async function actOpen(importPgf = false) {
   }
 }
 
+/** The example layouts built into the app (examples/), by name. */
+let EXAMPLES = [];
+
+/** Open an example: it has no path, so Save asks for a new file. */
+async function actOpenExample(i) {
+  if (!(await guardUnsaved())) return;
+  try {
+    const r = await invoke('open_example', { index: i });
+    loadLayout(r.layout, null, false);
+    toast('Example opened. Save it as your own layout file to keep your changes.');
+  } catch (e) {
+    toast(errText(e), true);
+  }
+}
+
 async function actOpenPath(path) {
   if (!(await guardUnsaved())) return;
   try {
@@ -1249,6 +1264,10 @@ function welcomeHtml() {
           <div class="label" style="padding:0 8px 6px">Recent</div>
           ${recent.length ? recent.map((r) => `<button class="recent" data-act="recent" data-path="${esc(r.path)}" title="${esc(r.path)}"><b>${esc(r.name)}</b>${recentPath(r.path)}</button>`).join('') : '<div class="hint" style="padding:0 8px">Layouts you open or save show up here. Open one with <i>File › Open…</i> or drop it onto this window.</div>'}
         </div>
+        ${EXAMPLES.length ? `<div class="navgroup">
+          <div class="label" style="padding:0 8px 6px">Examples</div>
+          ${EXAMPLES.map((name, i) => `<button class="recent" data-act="example" data-i="${i}"><b>${esc(name)}</b></button>`).join('')}
+        </div>` : ''}
         <div class="dropzone">
           <b>Coming from the Excel generator?</b>
           <span class="muted" style="line-height:1.5">In Excel, use <i>Save data to file</i>, then drop the <span class="mono">.MLL_pgf</span> file onto this window or choose <i>File › Import .MLL_pgf…</i> All sheets and effects come across.</span>
@@ -1957,6 +1976,7 @@ async function perform(act, t = null, i = -1) {
     case 'saveas': await actSave(true); break;
     case 'export': await actExport(); break;
     case 'recent': await actOpenPath(t.dataset.path); break;
+    case 'example': await actOpenExample(i); break;
     case 'settings': if (state.layout) { state.modal = { type: 'settings' }; renderModal(); } break;
 
     // welcome
@@ -2138,6 +2158,10 @@ const SHORTCUTS = {
 };
 let lastAction = { id: '', at: 0, from: '' };
 function fromMenuOrKey(id, from) {
+  if (id.startsWith('example:')) {
+    if (!state.modal?.running) actOpenExample(Number(id.slice(8)));
+    return;
+  }
   if (id.startsWith('recent:')) {
     const r = recentList()[Number(id.slice(7))];
     if (r && !state.modal?.running) actOpenPath(r.path);
@@ -2238,6 +2262,7 @@ function addModuleParts() {
     indexCatalog(await invoke('get_catalog'));
     await loadTexts();
     try { MODULES = await invoke('get_modules'); } catch { MODULES = null; }
+    try { EXAMPLES = await invoke('list_examples'); } catch { EXAMPLES = []; }
     addModuleParts();
   } catch (e) {
     document.body.textContent = 'Could not load the macro catalog: ' + errText(e);
