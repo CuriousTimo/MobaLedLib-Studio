@@ -21,6 +21,8 @@ const state = {
   sel: -1,             // selected row index
   group: null,         // filter by "Filter" column value
   groupSel: new Map(), // group ("" = all) -> the row last selected in it
+  ctxGroup: null,      // the group a right-click was on
+  renaming: null,      // the group being renamed in the sidebar
   multi: new Set(),    // the rows (objects) selected together with Ctrl/Shift+click; empty or one = single selection (#56)
   query: '',
   analysis: null,
@@ -498,6 +500,17 @@ function deleteSel() {
   changed({ inspector: true });
 }
 
+/** Gives every row of group `from` on this sheet the group `to` ('' takes the group off). */
+function renameGroup(from, to) {
+  state.renaming = null;
+  if (to !== from) {
+    for (const r of rows()) if (r.filter.trim() === from) r.filter = to;
+    if (state.group === from) state.group = to || null;
+    changed({ inspector: true });
+  }
+  renderSidebar();
+}
+
 function setSel(key, value) {
   for (const i of selIndexes()) rows()[i][key] = value;
   changed({ inspector: true });
@@ -592,7 +605,8 @@ function renderSidebar() {
       <button class="navitem" data-act="group" data-g="" aria-current="${state.group === null}">
         <span class="dot" style="background:var(--muted)"></span><span class="grow">All effects</span><span class="count">${rows().length}</span>
       </button>
-      ${[...groups].map(([g, n]) => `
+      ${[...groups].map(([g, n]) => state.renaming === g ? `
+        <input class="input" id="group-rename" data-g="${esc(g)}" value="${esc(g)}" aria-label="New name of the group">` : `
         <button class="navitem" data-act="group" data-g="${esc(g)}" aria-current="${state.group === g}">
           <span class="dot" style="background:var(--light);border-radius:2px"></span><span class="grow">${esc(g)}</span><span class="count">${n}</span>
         </button>`).join('')}
@@ -1106,6 +1120,9 @@ function renderInspector() {
       <div style="display:flex;flex-direction:column;gap:4px">
         <span class="label">Comment</span>
         <input class="input" data-bind="description" value="${esc(r.description)}" placeholder="Comment" style="font-size:16px;font-weight:600;height:38px">
+        <label class="field" title="${esc(`Stored in the column “${tx('filter')}”, as in the Excel tool`)}">Group
+          <input class="input" data-bind="filter" value="${esc(r.filter)}" list="group-names" placeholder="No group · pick one or type a new name"></label>
+        <datalist id="group-names">${groupNames().map((g) => `<option value="${esc(g)}"></option>`).join('')}</datalist>
       </div>
       <div class="hint">A line of text between the effects. It doesn’t end up in the Arduino program; the Excel tool keeps it as an inactive row with only a ${esc(tx('description'))}.</div>`;
     return;
@@ -2012,6 +2029,22 @@ async function perform(act, t = null, i = -1) {
       changed();
       break;
     }
+    case 'rename-group': {
+      if (state.ctxGroup == null) break;
+      state.renaming = state.ctxGroup;
+      renderSidebar();
+      const f = $('#group-rename');
+      if (f) { f.focus(); f.select(); }
+      break;
+    }
+    case 'ungroup': {
+      const g = state.ctxGroup;
+      const n = rows().filter((r) => r.filter.trim() === g).length;
+      if (g && await dialog.ask(`The group is taken off its ${n} ${n === 1 ? 'effect' : 'effects'}. The effects stay.`, { title: `Remove group “${g}”?`, kind: 'warning', okLabel: 'Remove', cancelLabel: tx('cancel') })) {
+        renameGroup(g, '');
+      }
+      break;
+    }
     case 'del-sheet':
       if (await dialog.ask(`“${sheet().name}” and its ${rows().length} effects will be removed.`, { title: 'Delete sheet?', kind: 'warning', okLabel: 'Delete', cancelLabel: tx('cancel') })) {
         state.layout.sheets.splice(state.sheet, 1);
@@ -2090,6 +2123,7 @@ function bindRow(el) {
   if (!r) return;
   const key = el.dataset.bind;
   let v = el.value;
+  if (key === 'filter') v = v.trim();
   if (key === 'in_cnt' || key === 'loc_in_ch') v = Math.max(parseInt(v, 10) || 0, 0);
   else if (key === 'led_channel') v = v.trim() === '' ? null : Math.max(parseInt(v, 10) || 0, 0);
   else if (key === 'input_type') v = v || null;
@@ -2122,7 +2156,11 @@ function bindSetting(el) {
 
 document.addEventListener('input', (ev) => {
   const el = ev.target;
-  if (el.dataset.bind) bindRow(el);
+  // the group is set when the field is left or Enter is pressed, so typing doesn't make a group per letter
+  // (a name picked from the list counts at once)
+  const picked = ev.inputType === 'insertReplacementText' || ev.inputType === undefined;
+  if (el.dataset.bind && (el.dataset.bind !== 'filter' || picked)) bindRow(el);
+  else if (el.id === 'sel-group' && picked) setSel('filter', el.value.trim());
   else if (el.dataset.set && el.type !== 'checkbox' && el.tagName !== 'SELECT') bindSetting(el);
   else if (el.id === 'query') {
     const [a, b] = [el.selectionStart, el.selectionEnd];
@@ -2150,6 +2188,7 @@ document.addEventListener('change', (ev) => {
   else if (el.id === 'sheet-protocol') { sheet().protocol = el.value; render(); changed(); }
   else if (el.id === 'up-port') state.modal.port = el.value;
   else if (el.id === 'sel-group') setSel('filter', el.value.trim());
+  else if (el.dataset.bind === 'filter') bindRow(el);
   else if (el.id === 'lang') {
     state.lang = el.value;
     try { localStorage.setItem('mll.lang', state.lang); } catch { /* storage unavailable */ }
@@ -2186,7 +2225,19 @@ function fromMenuOrKey(id, from) {
   perform(id);
 }
 
+// Leaving the rename field keeps the new name; an empty name keeps the old one
+document.addEventListener('focusout', (ev) => {
+  if (ev.target.id !== 'group-rename' || state.renaming == null) return;
+  const from = ev.target.dataset.g;
+  renameGroup(from, ev.target.value.trim() || from);
+});
+
 document.addEventListener('keydown', (ev) => {
+  if (ev.target.id === 'group-rename') {
+    if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); ev.target.value = ev.target.dataset.g; ev.target.blur(); }
+    return;
+  }
   if (ev.key === 'Escape' && state.modal && !state.modal.running) { closeModal(); return; }
   const mod = IS_MAC ? ev.metaKey : ev.ctrlKey;
   // Ctrl/Cmd+A selects all effects shown, Esc goes back to one (#56); not in form fields
@@ -2232,6 +2283,13 @@ document.addEventListener('contextmenu', (ev) => {
     const i = Number(sh.dataset.i);
     if (state.sheet !== i) perform('sheet', null, i);
     invoke('sheet_menu', { count: state.layout.sheets.length }).catch((e) => toast(errText(e), true));
+    return;
+  }
+  // A group gets its own menu (Rename, Remove)
+  const gb = ev.target.closest('.navitem[data-act="group"]');
+  if (gb && gb.dataset.g && !state.modal) {
+    state.ctxGroup = gb.dataset.g;
+    invoke('group_menu').catch((e) => toast(errText(e), true));
     return;
   }
   const row = ev.target.closest('.trow[data-act="row"]');

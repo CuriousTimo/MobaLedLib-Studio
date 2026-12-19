@@ -547,6 +547,22 @@ fn sheet_menu<R: Runtime>(app: AppHandle<R>, window: tauri::Window<R>, count: us
     window.popup_menu(&menu).map_err(|e| e.to_string())
 }
 
+/// Right-click menu of a group in the sidebar: rename it, or take it off its effects (they stay).
+#[tauri::command]
+fn group_menu<R: Runtime>(app: AppHandle<R>, window: tauri::Window<R>) -> Result<(), String> {
+    let menu = (|| {
+        Menu::with_items(
+            &app,
+            &[
+                &MenuItem::with_id(&app, "ctx-rename-group", "Rename Group…", true, None::<&str>)?,
+                &MenuItem::with_id(&app, "ctx-ungroup", "Remove Group…", true, None::<&str>)?,
+            ],
+        )
+    })()
+    .map_err(|e| e.to_string())?;
+    window.popup_menu(&menu).map_err(|e| e.to_string())
+}
+
 /// Close (or quit) unless there are unsaved changes; then the frontend asks and calls `close_window`.
 fn request_close<R: Runtime>(app: &AppHandle<R>) -> bool {
     if DIRTY.load(Ordering::Relaxed) {
@@ -609,6 +625,7 @@ fn main() {
             close_window,
             effect_menu,
             sheet_menu,
+            group_menu,
             set_recent_menu,
             list_examples,
             open_example,
