@@ -6,13 +6,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.1.0-beta.7] - 2026-12-19
+
+Not yet tried on hardware and still not compared with the Excel tool. The header of an existing layout doesn't
+change, apart from the automatic "Row N" comments of a Python Program Generator import (empty rows are no longer
+taken over, #58). New effects get `Sec` instead of `Sek` in their default times, which compiles to the same.
+
 ### Added
+- Undo and Redo (*Edit* menu, ⌘Z / ⇧⌘Z, on Windows and Linux Ctrl+Z / Ctrl+Shift+Z) for every change to the layout (#94, #96).
+- Select more than one effect: Ctrl/⌘-click, Shift-click, ⌘A/Ctrl+A, Esc. The Inspector then moves, duplicates,
+  deletes, enables or groups them all; the Delete key deletes the selection (#56, #89, #93).
+- Comment rows between the effects, as in the Excel tool, with *Add Comment*; a comment turned into an effect is
+  enabled (#58, #88, #90).
+- *File › Open Example* and an *Examples* list on the start screen, with the examples built into the app (#92).
+- Rename or remove a group from its right-click menu in the sidebar (#95).
 - Extensions beyond the Excel tool (D#78). The layout keeps them; the header and the `.MLL_pgf` file for the Excel
   tool get plain MobaLedLib:
   - a range of names in Counter's list: `Out0..Out3` stands for `Out0, Out1, Out2, Out3` (#55);
   - brackets in the expression of *Logical link*, such as `(#InCh AND #InCh+1) OR #InCh+2` (#60). A bracket that
     would change the meaning (MobaLedLib reads AND before OR) is an error on its row;
   - red, green and blue next to `C1`, `C2` and `C3` in the effect window, the Inspector and the Output column (#42).
+
+### Changed
+- *Change effect* opens in the effect's own group, scrolled to it (#43, #77).
+- The LED bus highlights a shared LED for every row that uses it, such as the single channels of one WS2811 (#83).
+- The recent layouts list keeps the file name visible and shows the full path as a tooltip (#79).
+- The group field in the Inspector is called *Group*, sits below the name and offers the existing groups (#40).
+- Rows with `Next_LED(-N)` show `Back N · reuses #X` in the Output column instead of a negative LED count.
+- *File › Open Recent* shows the layout names.
+
+### Fixed
+- Spelling mistakes taken over from the workbook (#38): the titles of `Leuchtfeuer` (Beacon) and
+  `DEBUG_SOUND_CHANNEL` in all languages, `Sek` → `Sec` in 14 default times, English labels start with a capital.
 
 ## [0.1.0-beta.6] - 2026-12-12
 
@@ -196,7 +221,8 @@ First public beta. Untested on real hardware.
 - Effects that set variables (MonoFlop, flip-flops, Counter, Random, RandMux, Schedule, PushButton…) are reported as not supported yet instead of producing a header that doesn't compile
 - Garbled characters in the machine translated effect texts (`Ã¢ â‚¬ Å“`, `â€‹`, `%28%29`, invisible zero-width spaces); `mll extract-catalog` now repairs them
 
-[Unreleased]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.6...HEAD
+[Unreleased]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.7...HEAD
+[0.1.0-beta.7]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.6...v0.1.0-beta.7
 [0.1.0-beta.6]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.5...v0.1.0-beta.6
 [0.1.0-beta.5]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.4...v0.1.0-beta.5
 [0.1.0-beta.4]: https://github.com/CuriousTimo/MobaLedLib-Studio/compare/v0.1.0-beta.3...v0.1.0-beta.4
