@@ -21,6 +21,7 @@ const state = {
   sel: -1,             // selected row index
   group: null,         // filter by "Filter" column value
   groupSel: new Map(), // group ("" = all) -> the row last selected in it
+  multi: new Set(),    // the rows (objects) selected together with Ctrl/Shift+click; empty or one = single selection (#56)
   query: '',
   analysis: null,
   view: 'table',       // main area: 'table' or 'chain' (the LED chain, read only; issue #18)
@@ -373,6 +374,111 @@ function deleteRow(i) {
   changed({ inspector: true });
 }
 
+// ---------------------------------------------------------------- selecting more than one row (#56)
+
+/** True when more than one row is selected. */
+function isMulti() {
+  for (const r of state.multi) if (!rows().includes(r)) state.multi.delete(r);
+  return state.multi.size > 1;
+}
+
+/** The indexes of the selected rows, in table order. */
+function selIndexes() {
+  if (!isMulti()) return rows()[state.sel] ? [state.sel] : [];
+  return rows().map((r, i) => (state.multi.has(r) ? i : -1)).filter((i) => i >= 0);
+}
+
+function isSelected(r, i) {
+  return isMulti() ? state.multi.has(r) : i === state.sel;
+}
+
+function clearMulti() { state.multi.clear(); }
+
+/** Ctrl/Cmd+click adds or removes a row; Shift+click selects from the last clicked row to this one,
+ *  only the rows shown (with a group selected: only its rows). */
+function selectWith(i, add, range) {
+  const r = rows();
+  if (!isMulti()) { state.multi.clear(); if (r[state.sel]) state.multi.add(r[state.sel]); }
+  if (range && r[state.sel]) {
+    const [a, b] = state.sel < i ? [state.sel, i] : [i, state.sel];
+    if (!add) state.multi.clear();
+    for (let k = a; k <= b; k++) if (rowVisible(r[k])) state.multi.add(r[k]);
+    // state.sel stays the anchor of the range
+  } else if (state.multi.has(r[i]) && state.multi.size > 1) {
+    state.multi.delete(r[i]);
+    if (state.sel === i) state.sel = r.indexOf([...state.multi].at(-1));
+  } else {
+    state.multi.add(r[i]);
+    state.sel = i;
+  }
+  if (state.multi.size <= 1) state.multi.clear();
+  renderMain();
+  renderInspector();
+}
+
+/** The rows shown, as indexes. */
+function shownIndexes() {
+  return rows().map((r, i) => (rowVisible(r) ? i : -1)).filter((i) => i >= 0);
+}
+
+/** A selection can only be moved as one block: no shown row between its rows (#56, as agreed with Jeroen). */
+function selIsBlock() {
+  const shown = shownIndexes();
+  const pos = selIndexes().map((i) => shown.indexOf(i));
+  return pos.every((p, k) => p >= 0 && (k === 0 || p === pos[k - 1] + 1));
+}
+
+/** Move the selected block one shown row up or down, keeping its order. */
+function moveSel(d) {
+  if (!isMulti()) { if (rows()[state.sel]) moveRow(state.sel, d); return; }
+  if (!selIsBlock()) { toast('Only a continuous block of effects can be moved.', true); return; }
+  const r = rows();
+  const idx = selIndexes();
+  let j = d < 0 ? idx[0] - 1 : idx[idx.length - 1] + 1;
+  while (j >= 0 && j < r.length && !rowVisible(r[j])) j += d;
+  if (j < 0 || j >= r.length) return;
+  const neighbour = r[j];
+  const block = idx.map((i) => r[i]);
+  const anchor = r[state.sel];
+  for (let k = idx.length - 1; k >= 0; k--) r.splice(idx[k], 1);
+  const at = r.indexOf(neighbour) + (d > 0 ? 1 : 0);
+  r.splice(at, 0, ...block);
+  state.sel = r.indexOf(anchor);
+  changed({ inspector: true });
+}
+
+/** Copies of the selected rows, without the gaps between them, placed after the last one. */
+function duplicateSel() {
+  if (!isMulti()) { if (rows()[state.sel]) duplicateRow(state.sel); return; }
+  const r = rows();
+  const idx = selIndexes();
+  const copies = idx.map((i) => JSON.parse(JSON.stringify(r[i])));
+  const at = idx[idx.length - 1] + 1;
+  r.splice(at, 0, ...copies);
+  state.multi = new Set(copies);
+  state.sel = at;
+  changed({ inspector: true });
+}
+
+function deleteSel() {
+  const idx = selIndexes();
+  if (idx.length <= 1) { if (idx.length) deleteRow(idx[0]); return; }
+  const r = rows();
+  for (let k = idx.length - 1; k >= 0; k--) r.splice(idx[k], 1);
+  clearMulti();
+  let j = idx[0];
+  while (j < r.length && !rowVisible(r[j])) j++;
+  if (j >= r.length) { j = Math.min(idx[0], r.length) - 1; while (j >= 0 && !rowVisible(r[j])) j--; }
+  state.sel = j;
+  changed({ inspector: true });
+}
+
+function setSel(key, value) {
+  for (const i of selIndexes()) rows()[i][key] = value;
+  changed({ inspector: true });
+  if (key === 'filter') renderSidebar();
+}
+
 /** A comment row: no effect, only a description. The Excel tool stores it as an ordinary inactive row,
  *  and the generator skips it (#58). */
 function isComment(r) {
@@ -530,7 +636,7 @@ function renderMain() {
   const body = list.map(([r, i]) => {
     if (isComment(r)) {
       return `
-      <div class="trow comment" role="row" data-act="row" data-i="${i}" aria-selected="${i === state.sel}">
+      <div class="trow comment" role="row" data-act="row" data-i="${i}" aria-selected="${isSelected(r, i)}">
         <div class="rownr" title="Row ${i + 1} of the sheet">${i + 1}</div>
         <div class="ctext">${esc(r.description)}</div>
       </div>`;
@@ -538,7 +644,7 @@ function renderMain() {
     const m = macroOf(r.macro_text);
     const err = errorsByRow.get(i);
     return `
-      <div class="trow ${r.enabled ? '' : 'off'}" role="row" data-act="row" data-i="${i}" aria-selected="${i === state.sel}">
+      <div class="trow ${r.enabled ? '' : 'off'}" role="row" data-act="row" data-i="${i}" aria-selected="${isSelected(r, i)}">
         <div class="rownr" title="Row ${i + 1} of the sheet">${i + 1}${err ? `<span class="rowerr" title="${esc(err)}">!</span>` : ''}</div>
         <button class="switch" role="switch" aria-checked="${r.enabled}" aria-label="Enable" data-act="toggle" data-i="${i}"><span></span></button>
         <div class="cell-2"><div class="a">${esc(r.description || (m ? macroTitle(m) : 'Untitled'))}</div><div class="b">${esc(r.filter)}</div></div>
@@ -929,6 +1035,43 @@ function renderInspector() {
   const r = rows()[state.sel];
   if (!r) {
     el.innerHTML = `<div class="label">Inspector</div><div class="muted">Select an effect to edit it.</div>`;
+    return;
+  }
+  if (isMulti()) {
+    const idx = selIndexes();
+    const sel = idx.map((k) => rows()[k]);
+    const groups = [...new Set(sel.map((x) => x.filter.trim()))];
+    const block = selIsBlock();
+    const notBlock = block ? '' : 'disabled title="Only a continuous block of effects can be moved"';
+    el.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <span class="label">Selection</span>
+        <div style="font-size:16px;font-weight:600">${idx.length} effects selected</div>
+      </div>
+      <div class="section">
+        <div class="h">Arrange</div>
+        <div class="grid2">
+          <button class="btn" data-act="up" ${notBlock}>Move Up</button>
+          <button class="btn" data-act="down" ${notBlock}>Move Down</button>
+          <button class="btn" data-act="dup">Duplicate</button>
+          <button class="btn" data-act="del">Delete…</button>
+        </div>
+        ${block ? '' : '<div class="hint">Moving works on a continuous block of effects.</div>'}
+      </div>
+      <div class="section">
+        <div class="h">Active</div>
+        <div class="grid2">
+          <button class="btn" data-act="sel-enable">Enable all</button>
+          <button class="btn" data-act="sel-disable">Disable all</button>
+        </div>
+      </div>
+      <div class="section">
+        <label class="field" title="${esc(`Stored in the column “${tx('filter')}”, as in the Excel tool`)}">Group
+          <input class="input" id="sel-group" value="${groups.length === 1 ? esc(groups[0]) : ''}" list="group-names" placeholder="${groups.length > 1 ? 'Several groups · type one for all' : 'No group · pick one or type a new name'}"></label>
+        <datalist id="group-names">${groupNames().map((g) => `<option value="${esc(g)}"></option>`).join('')}</datalist>
+        <div class="hint">Sets the group of all ${idx.length} effects.</div>
+      </div>
+      <div class="hint">Ctrl+click (⌘+click on a Mac) adds or removes an effect, Shift+click selects a range. <button class="btn small" data-act="sel-one">Select one</button></div>`;
     return;
   }
   if (isComment(r)) {
@@ -1788,6 +1931,9 @@ document.addEventListener('click', async (ev) => {
   if (!t) return;
   const i = t.dataset.i != null ? Number(t.dataset.i) : -1;
   if (t.dataset.act === 'backdrop' && ev.target !== t) return;
+  // Ctrl/Cmd+click and Shift+click on a table row select more than one (#56)
+  const add = IS_MAC ? ev.metaKey : ev.ctrlKey;
+  if (t.dataset.act === 'row' && t.classList.contains('trow') && (add || ev.shiftKey) && rows()[i]) { selectWith(i, add, ev.shiftKey); return; }
   await perform(t.dataset.act, t, i);
 });
 
@@ -1817,7 +1963,7 @@ async function perform(act, t = null, i = -1) {
     case 'create': await createLayout($('#new-name').value.trim(), state.welcome.protocol, state.welcome.platform); break;
 
     // sheets & groups
-    case 'sheet': state.sheet = i; state.sel = rows().length ? 0 : -1; state.group = null; state.groupSel.clear(); state.analysis = null; render(); analyze(); break;
+    case 'sheet': clearMulti(); state.sheet = i; state.sel = rows().length ? 0 : -1; state.group = null; state.groupSel.clear(); state.analysis = null; render(); analyze(); break;
     case 'add-sheet': state.modal = { type: 'sheet', name: `Sheet ${state.layout.sheets.length + 1}`, protocol: sheet().protocol }; renderModal(); break;
     case 'sheet-protocol': m.name = $('#sheet-new-name').value; m.protocol = t.dataset.v; renderModal(); break;
     case 'sheet-create': {
@@ -1841,19 +1987,30 @@ async function perform(act, t = null, i = -1) {
         changed();
       }
       break;
-    case 'group': rememberSel(); state.group = t.dataset.g === '' ? null : t.dataset.g; keepSelVisible(); renderSidebar(); renderMain(); renderInspector(); renderDiag(); break;
+    case 'group': clearMulti(); rememberSel(); state.group = t.dataset.g === '' ? null : t.dataset.g; keepSelVisible(); renderSidebar(); renderMain(); renderInspector(); renderDiag(); break;
 
     // rows
-    case 'row': if (state.sel !== i) { state.sel = i; renderMain(); renderInspector(); } break;
+    case 'row': if (state.sel !== i || isMulti()) { clearMulti(); state.sel = i; renderMain(); renderInspector(); } break;
     case 'view': state.view = t.dataset.v; renderMain(); break;
     case 'toggle': rows()[i].enabled = !rows()[i].enabled; changed(); break;
-    case 'add': if (state.layout) openPicker(-1); break;
-    case 'change': if (rows()[state.sel]) openPicker(state.sel); break;
-    case 'up': if (rows()[state.sel]) moveRow(state.sel, -1); break;
-    case 'down': if (rows()[state.sel]) moveRow(state.sel, 1); break;
-    case 'dup': if (rows()[state.sel]) { duplicateRow(state.sel); renderSidebar(); } break;
-    case 'comment': if (state.layout) addComment(state.sel); break;
+    case 'add': if (state.layout) { clearMulti(); openPicker(-1); } break;
+    case 'change': if (rows()[state.sel] && !isMulti()) openPicker(state.sel); break;
+    case 'up': moveSel(-1); break;
+    case 'down': moveSel(1); break;
+    case 'dup': if (selIndexes().length) { duplicateSel(); renderSidebar(); } break;
+    case 'comment': if (state.layout) { clearMulti(); addComment(state.sel); } break;
+    case 'sel-enable': setSel('enabled', true); break;
+    case 'sel-disable': setSel('enabled', false); break;
+    case 'sel-one': clearMulti(); renderMain(); renderInspector(); break;
     case 'del': {
+      if (isMulti()) {
+        const n = selIndexes().length;
+        if (await dialog.ask(`${n} effects will be removed from the sheet.`, { title: `Delete ${n} effects?`, kind: 'warning', okLabel: 'Delete', cancelLabel: tx('cancel') })) {
+          deleteSel();
+          renderSidebar();
+        }
+        break;
+      }
       const r = rows()[state.sel];
       if (!r) break;
       const m = macroOf(r.macro_text);
@@ -1866,7 +2023,7 @@ async function perform(act, t = null, i = -1) {
     }
     case 'goto-error': {
       const e = state.analysis?.errors?.find((d) => d.row != null);
-      if (e) { state.sel = e.row; state.group = null; renderSidebar(); renderMain(); renderInspector(); }
+      if (e) { clearMulti(); state.sel = e.row; state.group = null; renderSidebar(); renderMain(); renderInspector(); }
       break;
     }
 
@@ -1958,6 +2115,7 @@ document.addEventListener('change', (ev) => {
   else if (el.dataset.pv) state.modal.values[el.dataset.pv] = el.value;
   else if (el.id === 'sheet-protocol') { sheet().protocol = el.value; render(); changed(); }
   else if (el.id === 'up-port') state.modal.port = el.value;
+  else if (el.id === 'sel-group') setSel('filter', el.value.trim());
   else if (el.id === 'lang') {
     state.lang = el.value;
     try { localStorage.setItem('mll.lang', state.lang); } catch { /* storage unavailable */ }
@@ -1993,6 +2151,22 @@ function fromMenuOrKey(id, from) {
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && state.modal && !state.modal.running) { closeModal(); return; }
   const mod = IS_MAC ? ev.metaKey : ev.ctrlKey;
+  // Ctrl/Cmd+A selects all effects shown, Esc goes back to one (#56); not in form fields
+  const inField = ev.target.closest?.('input, select, textarea, [contenteditable]');
+  if (state.layout && !state.modal && !inField && state.view === 'table') {
+    if (ev.key === 'Escape' && isMulti()) { ev.preventDefault(); perform('sel-one'); return; }
+    if (mod && !ev.altKey && !ev.shiftKey && ev.code === 'KeyA') {
+      ev.preventDefault();
+      const shown = shownIndexes();
+      if (shown.length) {
+        state.multi = new Set(shown.map((k) => rows()[k]));
+        if (!shown.includes(state.sel)) state.sel = shown[0];
+        if (state.multi.size <= 1) clearMulti();
+        renderMain(); renderInspector();
+      }
+      return;
+    }
+  }
   let id = null;
   if (mod && !ev.altKey) id = SHORTCUTS[(ev.shiftKey ? 'Shift+' : '') + ev.code];
   else if (ev.altKey && !mod && !ev.shiftKey && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) {
@@ -2020,7 +2194,13 @@ document.addEventListener('contextmenu', (ev) => {
   const row = ev.target.closest('.trow[data-act="row"]');
   if (!row || state.modal) return;
   const i = Number(row.dataset.i);
-  if (state.sel !== i) { state.sel = i; renderMain(); renderInspector(); }
+  if (isMulti() && state.multi.has(rows()[i])) {
+    // the menu acts on the whole selection: Move Up/Down are offered for the block from its first to its last row
+    const idx = selIndexes();
+    invoke('effect_menu', { index: idx[0], count: rows().length - (idx[idx.length - 1] - idx[0]) }).catch((e) => toast(errText(e), true));
+    return;
+  }
+  if (state.sel !== i || isMulti()) { clearMulti(); state.sel = i; renderMain(); renderInspector(); }
   invoke('effect_menu', { index: i, count: rows().length }).catch((e) => toast(errText(e), true));
 });
 
