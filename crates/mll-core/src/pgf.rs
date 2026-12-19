@@ -176,7 +176,8 @@ pub fn export(layout: &Layout) -> Vec<u8> {
             f.push(out(&row.description));
             f.push(out(&row.distributor));
             f.push(out(&row.plug));
-            f.push(out(&row.macro_text));
+            // Studio's own notation (#78) becomes plain MobaLedLib for the Excel tool
+            f.push(out(&crate::notation::expand(&row.macro_text).unwrap_or_else(|_| row.macro_text.clone())));
             f.push(numbers.rows[i].map(|n| n.to_string()).unwrap_or_default());
             f.push(out(&row.leds));
             f.push(row.in_cnt.to_string());

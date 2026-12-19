@@ -372,7 +372,8 @@ pub fn fill_macro(def: &MacroDef, values: &BTreeMap<String, String>, extra: &[St
                 n
             }
         }
-        "Logic" => logic_in_cnt(&macro_text),
+        // Brackets in the expression (#78) are Studio's own: count on the plain text
+        "Logic" => logic_in_cnt(&crate::notation::expand(&macro_text).unwrap_or_else(|_| macro_text.clone())),
         s => crate::vba::val_i(s),
     };
 

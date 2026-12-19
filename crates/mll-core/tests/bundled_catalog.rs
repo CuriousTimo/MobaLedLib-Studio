@@ -113,6 +113,10 @@ fn logic_takes_the_expression() {
     assert_eq!(f.in_cnt, 1);
     let f = c.fill(def, &values(&[("DstVar", "Out")]), &["#InCh OR #InCh+1 AND NOT B".into()]).unwrap();
     assert_eq!(f.in_cnt, 2);
+    // Brackets stay in the row's text (#78) and don't change the count
+    let f = c.fill(def, &values(&[("DstVar", "Out")]), &["(#InCh AND B) OR (#InCh+2 AND NOT C)".into()]).unwrap();
+    assert_eq!(f.macro_text, "Logic(Out, (#InCh AND B) OR (#InCh+2 AND NOT C))");
+    assert_eq!(f.in_cnt, 3);
 }
 
 /// Every unit in a parameter default ("5 Sec", "1 Min", "300 ms") is a macro of MobaLedLib.h, so a
@@ -138,4 +142,52 @@ fn default_units_are_library_macros() {
         units += 1;
     }
     assert!(units > 20);
+}
+
+/// Studio's own notation (#78) gives the same header as the plain macro text.
+#[test]
+fn ranges_and_logic_brackets_give_plain_macros() {
+    let c = Catalog::bundled();
+    let header = |counter: &str, logic: &str| {
+        let mut l = Layout::new("Test", Protocol::Dcc, Platform::Am328);
+        for (i, text) in [counter, logic].iter().enumerate() {
+            l.sheets[0].rows.push(Row {
+                enabled: true,
+                address: (3 + i).to_string(),
+                input_type: Some(InputType::OnOff),
+                macro_text: text.to_string(),
+                in_cnt: if i == 0 { 1 } else { 3 },
+                ..Row::default()
+            });
+        }
+        let opts = GenOptions { lib_version: c.lib_version.clone(), ..GenOptions::default() };
+        generate(&l, 0, &c, &opts).map(|g| g.header).map_err(|e| e.errors)
+    };
+    let plain = header(
+        "Counter(CF_ROTATE, #InCh, SI_1, 0 Sec, Out0, Out1, Out2, Out3)",
+        "Logic(Res, #InCh AND #InCh+1 OR #InCh+2)",
+    )
+    .unwrap();
+    let studio =
+        header("Counter(CF_ROTATE, #InCh, SI_1, 0 Sec, Out0..Out3)", "Logic(Res, (#InCh AND #InCh+1) OR #InCh+2)")
+            .unwrap();
+    assert_eq!(plain, studio);
+    assert!(plain.contains("Out0, Out1, Out2, Out3)"));
+    // A bracket that changes the meaning is an error on its row
+    let e = header("Counter(CF_ROTATE, #InCh, SI_1, 0 Sec, Out0..Out3)", "Logic(Res, #InCh AND (#InCh+1 OR #InCh+2))")
+        .unwrap_err();
+    assert_eq!(e.len(), 1);
+    assert!(e[0].message.contains("brackets"), "{}", e[0].message);
+}
+
+/// The `.MLL_pgf` file for the Excel tool gets the plain macro text; Studio's layout keeps the notation.
+#[test]
+fn pgf_export_writes_plain_macros() {
+    let mut l = Layout::new("Test", Protocol::Dcc, Platform::Am328);
+    l.sheets[0].rows[0].macro_text =
+        "Logic(Res, (#InCh AND B) OR C)\nCounter(CF_ROTATE, #InCh, SI_1, 0 Sec, Out0..Out1)".into();
+    let text = mll_core::pgf::decode(&mll_core::pgf::export(&l));
+    assert!(text.contains("Logic(Res, #InCh AND B OR C)"), "{text}");
+    assert!(text.contains("Out0, Out1)"), "{text}");
+    assert!(l.sheets[0].rows[0].macro_text.contains("Out0..Out1"));
 }

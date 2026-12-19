@@ -79,6 +79,16 @@ const ROOM_TYPES = ('ROOM_DARK ROOM_BRIGHT ROOM_WARM_W ROOM_RED ROOM_D_RED ROOM_
   'CANDLE CANDLE1 CANDLE2 CANDLE3 SINGLE_LED1 SINGLE_LED2 SINGLE_LED3 SINGLE_LED1D SINGLE_LED2D SINGLE_LED3D SKIP_ROOM').split(' ');
 
 const CX_VALUES = ['C1', 'C2', 'C3', 'C12', 'C23', 'C_ALL'];
+// The colour of each single channel on a WS2812 module or WS2811 IC: C1 red, C2 green, C3 blue (#42, D#78)
+const CX_COLOURS = ['red', 'green', 'blue'];
+
+/** "C1" -> "red", "C23" -> "green + blue", "C_ALL" -> "red + green + blue", other values -> ''. */
+function cxColour(v) {
+  const t = String(v ?? '').trim().toUpperCase();
+  if (t === 'C_ALL') return CX_COLOURS.join(' + ');
+  const d = /^C([1-3]{1,3})$/.exec(t);
+  return d ? [...d[1]].map((c) => CX_COLOURS[c - 1]).join(' + ') : '';
+}
 
 // ---------------------------------------------------------------- helpers
 
@@ -742,7 +752,10 @@ function outputCell(r, m, i) {
   const leds = r.leds.trim();
   if (/C/.test(leds)) {
     const ch = leds.replace('^', '').trim().replace(/^C/, 'ch ').replace('-', '–');
-    return `<span class="leddots"><span></span></span><span>Single LED ${esc(ch)}${pos}</span>`;
+    // "C2-3" = channels 2 to 3: green and blue
+    const [a, b = a] = (leds.replace('^', '').trim().match(/\d/g) || []).map(Number);
+    const colour = a && b <= 3 ? CX_COLOURS.slice(a - 1, b).join(' + ') : '';
+    return `<span class="leddots"><span></span></span><span>Single LED ${esc(ch)}${colour ? ` (${colour})` : ''}${pos}</span>`;
   }
   const n = parseInt(leds, 10) || 0;
   if (n < 0) {
@@ -1332,7 +1345,8 @@ function paramRows(m, text) {
     }
     const v = args[ai++];
     if (n === 'LED' || n === 'B_LED' || n === 'InCh' || v == null) continue;
-    out.push({ label: paramLabel(n), value: v });
+    const colour = cat.params.get(n)?.type === 'CX' ? cxColour(v) : '';
+    out.push({ label: paramLabel(n), value: colour ? `${v} · ${colour}` : v });
   }
   return out;
 }
@@ -1623,7 +1637,7 @@ function pickerDetail(m, def) {
     const v = m.values[n] ?? '';
     let input;
     if (p?.type === 'CX') {
-      input = `<select class="select" data-pv="${esc(n)}">${CX_VALUES.map((c) => `<option ${c === v ? 'selected' : ''}>${c}</option>`).join('')}</select>`;
+      input = `<select class="select" data-pv="${esc(n)}">${CX_VALUES.map((c) => `<option value="${c}" ${c === v ? 'selected' : ''}>${c} · ${cxColour(c)}</option>`).join('')}</select>`;
     } else if (p && (p.type === 'List' || /Values:/.test(p.options))) {
       const vals = (p.options.split(';').find((s) => s.trim().startsWith('Values:')) || '').replace(/^\s*Values:/, '').split(',').map((s) => s.trim()).filter(Boolean);
       input = `<select class="select" data-pv="${esc(n)}">${(vals.includes(v) ? vals : [v, ...vals]).map((c) => `<option ${c === v ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
@@ -1631,14 +1645,17 @@ function pickerDetail(m, def) {
       input = `<input class="input mono" data-pv="${esc(n)}" value="${esc(v)}">`;
     }
     const range = p && (p.min || p.max) ? ` (${p.min || '…'} – ${p.max || '…'})` : '';
-    return `<label class="field">${esc(label)}${esc(range)}${input}${pt.hint ? `<span class="hint">${esc(pt.hint.split('\n')[0])}</span>` : ''}</label>`;
+    // Studio's own notation (D#78): a range of names in Counter's list
+    const extra = n === 'OutList' ? '<span class="hint">Separate the names with commas, or give a range: <code>Out0..Out10</code>.</span>' : '';
+    return `<label class="field">${esc(label)}${esc(range)}${input}${pt.hint ? `<span class="hint">${esc(pt.hint.split('\n')[0])}</span>` : ''}${extra}</label>`;
   }).join('');
   const hasRest = protoParams(def.prototype).includes('...');
   // Only House and GasLights have a list of rooms or lights; for Logic "..." is the expression
   const rt = paramText(cat.params.get('...'));
   const restField = hasRest && def.dialog !== 'House' ? `
     <label class="field">${esc(rt.label || '...')}<input class="input mono" data-rest value="${esc(m.extra[0] ?? '')}">
-      ${rt.hint ? `<span class="hint">${esc(rt.hint.split('\n')[0])}</span>` : ''}</label>` : '';
+      ${rt.hint ? `<span class="hint">${esc(rt.hint.split('\n')[0])}</span>` : ''}
+      <span class="hint">Brackets may group terms for readability, e.g. <code>(#InCh AND #InCh+1) OR #InCh+2</code>. They are left out in the header.</span></label>` : '';
   const rooms = hasRest && def.dialog === 'House' ? `
     <div class="section">
       <div class="h">${def.dialog === 'House' ? 'Rooms' : 'Lights'} — one LED each</div>
