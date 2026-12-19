@@ -277,10 +277,36 @@ function undoStep(from, to) {
 }
 
 /** A text field that isn't part of the layout (search, dialogs) keeps its own undo. */
-function ownUndoField() {
-  const el = document.activeElement;
-  if (!el?.matches?.('input, textarea')) return false;
+function ownUndoField(el = document.activeElement) {
+  if (!el?.matches?.('input, textarea') || el.type === 'checkbox') return false;
   return !(el.dataset.bind || el.dataset.set || el.id === 'sel-group' || el.id === 'sheet-name' || el.id === 'group-rename');
+}
+
+// Such a field keeps its own short history: the menu's Undo is ours, so the browser's own is not reached.
+// Typing within a second is one step. Kept by the field's id, as some fields are drawn anew on each key.
+const fieldHist = new Map();
+const fieldKey = (el) => el.id || el.dataset.pv || el.dataset.room || el.name || '';
+
+document.addEventListener('beforeinput', (ev) => {
+  const el = ev.target;
+  if (!ownUndoField(el)) return;
+  const k = fieldKey(el);
+  if (!fieldHist.has(k)) fieldHist.set(k, { back: [], fwd: [], at: 0 });
+  const h = fieldHist.get(k);
+  const now = Date.now();
+  if (now - h.at > 1000) h.back.push(el.value);
+  h.at = now;
+  h.fwd = [];
+});
+
+function fieldUndo(el, back) {
+  const h = fieldHist.get(fieldKey(el));
+  const from = back ? h?.back : h?.fwd;
+  if (!from?.length) return;
+  (back ? h.fwd : h.back).push(el.value);
+  el.value = from.pop();
+  h.at = 0;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 function setDirty(d = true, record = true) {
@@ -2098,7 +2124,8 @@ async function perform(act, t = null, i = -1) {
     }
     case 'undo': case 'redo':
       // in a search or dialog field the keys undo the typing there
-      if (ownUndoField() || (state.modal && !state.modal.running)) { document.execCommand(act); break; }
+      if (ownUndoField()) { fieldUndo(document.activeElement, act === 'undo'); break; }
+      if (state.modal) break;
       if (act === 'undo') undoStep(undo.back, undo.fwd); else undoStep(undo.fwd, undo.back);
       break;
     case 'rename-group': {
