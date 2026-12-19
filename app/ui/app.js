@@ -1096,6 +1096,12 @@ function renderModal() {
   const kept = m.type === 'picker' ? pickerScroll(m) : null;
   root.innerHTML = `<div class="backdrop" data-act="backdrop">${html}</div>`;
   if (kept) kept();
+  if (m.type === 'picker' && m.reveal) {
+    m.reveal = false;
+    for (const el of document.querySelectorAll('.picker-cats [aria-current="true"], .picker-list [aria-selected="true"]')) {
+      el.scrollIntoView({ block: 'center' });
+    }
+  }
   if (m.type === 'picker') $('#picker-q')?.focus();
   if (m.type === 'upload') { const lg = $('#log'); if (lg) lg.scrollTop = lg.scrollHeight; }
 }
@@ -1130,7 +1136,12 @@ function openPicker(editIndex = -1) {
   if (editIndex >= 0) {
     const r = rows()[editIndex];
     const def = macroOf(r.macro_text);
-    if (def) selectMacro(m, def, r.macro_text);
+    if (def) {
+      selectMacro(m, def, r.macro_text);
+      // Start in the effect's own group, with the list scrolled to the effect (#43)
+      m.cat = groupKey(def);
+      m.reveal = true;
+    }
   }
   state.modal = m;
   renderModal();
