@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- Extensions beyond the Excel tool (D#78). The layout keeps them; the header and the `.MLL_pgf` file for the Excel
+  tool get plain MobaLedLib:
+  - a range of names in Counter's list: `Out0..Out3` stands for `Out0, Out1, Out2, Out3` (#55);
+  - brackets in the expression of *Logical link*, such as `(#InCh AND #InCh+1) OR #InCh+2` (#60). A bracket that
+    would change the meaning (MobaLedLib reads AND before OR) is an error on its row;
+  - red, green and blue next to `C1`, `C2` and `C3` in the effect window, the Inspector and the Output column (#42).
+
 ## [0.1.0-beta.6] - 2026-12-12
 
 Tried on real hardware by Jeroen (@Jv0xB) on an MLL101 with two WS2812 (#3): the heartbeats, Constant LED, the

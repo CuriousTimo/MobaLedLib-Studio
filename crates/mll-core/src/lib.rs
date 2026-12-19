@@ -8,6 +8,7 @@ pub mod lang;
 pub mod leds;
 pub mod model;
 pub mod modules;
+pub mod notation;
 pub mod pgf;
 pub mod proggen_json;
 pub mod ui_text;

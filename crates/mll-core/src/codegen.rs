@@ -2442,6 +2442,20 @@ pub fn generate(
             }],
         });
     }
+    // Studio's own notation (Out0..Out3, brackets in Logic: #78) becomes plain MobaLedLib first
+    let mut expanded = sh.clone();
+    let mut errors = Vec::new();
+    for (r, row) in expanded.rows.iter_mut().enumerate() {
+        match crate::notation::expand(&row.macro_text) {
+            Ok(t) => row.macro_text = t,
+            Err(e) if row.enabled => errors.push(Diagnostic { row: Some(r), message: e }),
+            Err(_) => {}
+        }
+    }
+    if !errors.is_empty() {
+        return Err(GenerateError { errors });
+    }
+    let sh = &expanded;
     let mut g = Gen::new(layout, sh, catalog);
     g.lang = opts.language;
     // Create_HeaderFile: Init_HeaderFile_Generation_SW (first scan), the rows, Check_Detected_Variables
