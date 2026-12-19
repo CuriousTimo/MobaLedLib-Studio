@@ -338,18 +338,32 @@ function newRow(base = {}) {
   };
 }
 
+/** The groups of the sheet, in table order. */
+function groupNames() {
+  return [...new Set(rows().map((x) => x.filter.trim()).filter(Boolean))];
+}
+
+/** Move a row one place up or down among the rows shown: with a group selected it passes the rows of
+ *  other groups in between, so it stays next to its own group (#40). */
 function moveRow(i, d) {
   const r = rows();
-  const j = i + d;
+  let j = i + d;
+  while (j >= 0 && j < r.length && !rowVisible(r[j])) j += d;
   if (j < 0 || j >= r.length) return;
-  [r[i], r[j]] = [r[j], r[i]];
+  const [row] = r.splice(i, 1);
+  r.splice(j, 0, row);
   state.sel = j;
   changed({ inspector: true });
 }
 
 function deleteRow(i) {
-  rows().splice(i, 1);
-  state.sel = Math.min(i, rows().length - 1);
+  const r = rows();
+  r.splice(i, 1);
+  // select the next row shown, else the one before it (#40)
+  let j = i;
+  while (j < r.length && !rowVisible(r[j])) j++;
+  if (j >= r.length) { j = Math.min(i, r.length) - 1; while (j >= 0 && !rowVisible(r[j])) j--; }
+  state.sel = j;
   changed({ inspector: true });
 }
 
@@ -428,7 +442,7 @@ function renderSidebar() {
         <button class="navitem" data-act="group" data-g="${esc(g)}" aria-current="${state.group === g}">
           <span class="dot" style="background:var(--light);border-radius:2px"></span><span class="grow">${esc(g)}</span><span class="count">${n}</span>
         </button>`).join('')}
-      ${groups.size === 0 ? `<div class="hint" style="padding:0 8px">Fill in “${esc(tx('filter'))}” in the inspector to group effects.</div>` : ''}
+      ${groups.size === 0 ? `<div class="hint" style="padding:0 8px">Fill in “Group” in the inspector to group effects.</div>` : ''}
     </div>`;
 }
 
@@ -888,6 +902,9 @@ function renderInspector() {
     <div style="display:flex;flex-direction:column;gap:4px">
       <span class="label">${esc(m ? (macroGroups(m)[0] || 'Effect') : 'Effect')}</span>
       <input class="input" data-bind="description" value="${esc(r.description)}" placeholder="Name / description" style="font-size:16px;font-weight:600;height:38px">
+      <label class="field" title="${esc(`Stored in the column “${tx('filter')}”, as in the Excel tool`)}">Group
+        <input class="input" data-bind="filter" value="${esc(r.filter)}" list="group-names" placeholder="No group · pick one or type a new name"></label>
+      <datalist id="group-names">${groupNames().map((g) => `<option value="${esc(g)}"></option>`).join('')}</datalist>
     </div>
     <div id="insp-diag"></div>
 
@@ -915,7 +932,6 @@ function renderInspector() {
       ${sx ? `<label class="field">${esc(tx('type'))}<select class="select" data-bind="input_type" ${lockInput}><option value="">—</option>${INPUT_TYPES.map(([v, l]) => `<option value="${v}" ${r.input_type === v ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}</select></label>` : ''}
       <div class="grid2">
         <label class="field">${esc(tx('start_value'))}<input class="input mono" data-bind="start_value" value="${esc(r.start_value)}" placeholder="0"></label>
-        <label class="field">${esc(tx('filter'))}<input class="input" data-bind="filter" value="${esc(r.filter)}" placeholder="e.g. Station"></label>
       </div>
       <div class="hint">${noInput
         ? (r.address.trim()
@@ -1320,7 +1336,9 @@ async function pickerApply() {
       Object.assign(r, { macro_text: f.macro_text, leds: f.leds, in_cnt: f.in_cnt, loc_in_ch: f.loc_in_ch });
       if (f.in_cnt > 0 && !r.input_type) r.input_type = f.in_cnt > 1 ? 'red' : 'on_off';
     } else {
-      const at = state.sel >= 0 ? state.sel + 1 : rows().length;
+      // after the selected effect; with a group shown and nothing selected, after the group's last effect (#40)
+      const lastShown = rows().findLastIndex((x) => rowVisible(x));
+      const at = state.sel >= 0 ? state.sel + 1 : (state.group !== null && lastShown >= 0 ? lastShown + 1 : rows().length);
       const prev = rows()[state.sel];
       const r = newRow({
         macro_text: f.macro_text, leds: f.leds, in_cnt: f.in_cnt, loc_in_ch: f.loc_in_ch,
