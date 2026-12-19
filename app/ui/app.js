@@ -745,6 +745,12 @@ function outputCell(r, m, i) {
     return `<span class="leddots"><span></span></span><span>Single LED ${esc(ch)}${pos}</span>`;
   }
   const n = parseInt(leds, 10) || 0;
+  if (n < 0) {
+    // Next_LED(-1) and the like: the LED pointer goes back, so the next row writes LEDs again
+    const back = `Back ${-n} LED${n === -1 ? '' : 's'}`;
+    const reuse = start == null ? '' : ` · next row reuses #${start + n}${n === -1 ? '' : `–${start - 1}`}`;
+    return `${ICON.logic}<span title="The following row writes to LEDs already used above">${back}${reuse}</span>`;
+  }
   const dots = '<span></span>'.repeat(Math.min(Math.max(n, 1), 5));
   return `<span class="leddots">${dots}</span><span>${n} LED${n === 1 ? '' : 's'}${pos}</span>`;
 }
@@ -1085,6 +1091,7 @@ function chainHtml() {
         const n = rowLedCount(r);
         let pos;
         if (start == null) pos = '<span class="muted">off</span>';
+        else if ((parseInt(r.leds, 10) || 0) < 0) pos = `<span class="muted">back to #${start + parseInt(r.leds, 10)}</span>`;
         else if (kind === 'logic' || n === 0) pos = '<span class="muted">no LED</span>';
         else if (/C/.test(r.leds)) pos = `#${start} <span class="muted">${esc(r.leds.replace('^', '').trim())}</span>`;
         else pos = n === 1 ? `#${start}` : `#${start}–${start + n - 1}`;
