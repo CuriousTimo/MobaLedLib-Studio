@@ -102,6 +102,22 @@ fn open_layout_path(path: String) -> Result<Opened, String> {
     read_layout(Path::new(&path))
 }
 
+include!(concat!(env!("OUT_DIR"), "/examples.rs"));
+
+/// The names of the example layouts built into the app.
+#[tauri::command]
+fn list_examples() -> Vec<&'static str> {
+    EXAMPLES.iter().map(|(name, _)| *name).collect()
+}
+
+/// Open an example layout. It has no path, so saving asks for a new file and the example stays as it is.
+#[tauri::command]
+fn open_example(index: usize) -> Result<Opened, String> {
+    let (_, text) = EXAMPLES.get(index).ok_or("no such example")?;
+    let layout = Layout::from_json(text).map_err(|e| e.to_string())?;
+    Ok(Opened { layout, path: None, imported: false })
+}
+
 /// How the window starts, from the command line ("Open with", and for documentation
 /// screenshots): a layout or .MLL_pgf file to open, `--row N` to select row N (from 1) and
 /// `--view gallery|header|upload|settings|simulate` to open that view.
@@ -308,6 +324,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("open", "Open…", Some("CmdOrCtrl+O"))?,
             // Filled by the frontend with set_recent_menu (#39)
             &Submenu::with_id(app, RECENT_MENU, "Open Recent", false)?,
+            &examples_menu(app)?,
             &sep()?,
             &item("save", "Save", Some("CmdOrCtrl+S"))?,
             &item("saveas", "Save As…", Some("CmdOrCtrl+Shift+S"))?,
@@ -450,6 +467,15 @@ fn set_recent_menu<R: Runtime>(app: AppHandle<R>, names: Vec<String>) -> Result<
     sub.set_enabled(!names.is_empty()).map_err(|e| e.to_string())
 }
 
+/// File › Open Example: the layouts of `examples/`; the items are "example:<index>".
+fn examples_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
+    let sub = Submenu::new(app, "Open Example", !EXAMPLES.is_empty())?;
+    for (i, (name, _)) in EXAMPLES.iter().enumerate() {
+        sub.append(&MenuItem::with_id(app, format!("example:{i}"), *name, true, None::<&str>)?)?;
+    }
+    Ok(sub)
+}
+
 fn find_submenu<R: Runtime>(items: &[tauri::menu::MenuItemKind<R>], id: &str) -> Option<Submenu<R>> {
     for item in items {
         if let tauri::menu::MenuItemKind::Submenu(sub) = item {
@@ -577,6 +603,8 @@ fn main() {
             effect_menu,
             sheet_menu,
             set_recent_menu,
+            list_examples,
+            open_example,
             about_info,
         ])
         .run(tauri::generate_context!())
