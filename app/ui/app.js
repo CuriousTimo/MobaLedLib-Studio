@@ -838,7 +838,14 @@ function busmapHtml() {
     const kind = outputKind(r, m);
     const leds = r.leds.trim();
     const n = /C/.test(leds) ? 1 : Math.max(parseInt(leds, 10) || 0, 0);
-    for (let k = 0; k < n; k++) if (!owner.has(start + k)) owner.set(start + k, { i, kind, name: r.description || (m ? macroTitle(m) : '') });
+    // Rows can share an LED: the single channels C1/C2/C3 of one WS2811, or an LED reused with Next_LED(-1).
+    // The first row decides how the cell is drawn; every row that uses it can highlight it (issue #83).
+    const name = r.description || (m ? macroTitle(m) : '');
+    for (let k = 0; k < n; k++) {
+      const o = owner.get(start + k);
+      if (o) { o.rows.push(i); if (name && !o.names.includes(name)) o.names.push(name); }
+      else owner.set(start + k, { i, kind, rows: [i], names: name ? [name] : [] });
+    }
   });
   const used = a.leds_per_channel[0];
   const shown = Math.min(Math.max(32, Math.ceil(used / 32) * 32), 256);
@@ -847,11 +854,14 @@ function busmapHtml() {
     const o = owner.get(n);
     if (!o) { cells += `<div title="#${n} free"></div>`; continue; }
     const shownRow = rowVisible(rows()[o.i]);
-    const cls = (o.kind === 'servo' ? 'servo' : o.kind === 'sound' ? 'sound' : 'led') + (o.i === state.sel ? ' sel' : '') + (shownRow ? '' : ' dim');
+    const sel = o.rows.includes(state.sel);
+    const cls = (o.kind === 'servo' ? 'servo' : o.kind === 'sound' ? 'sound' : 'led') + (sel ? ' sel' : '') + (shownRow ? '' : ' dim');
     const g = o.kind === 'servo' ? 'S' : o.kind === 'sound' ? '♪' : '';
+    const title = `#${n} — ${o.names.join(', ')}`;
+    // a click selects the cell's first row, or keeps the selection when it is already one of its rows
     cells += shownRow
-      ? `<div class="${cls}" title="#${n} — ${esc(o.name)}" data-act="row" data-i="${o.i}">${g}</div>`
-      : `<div class="${cls}" title="#${n} — ${esc(o.name)}">${g}</div>`;
+      ? `<div class="${cls}" title="${esc(title)}" data-act="row" data-i="${sel ? state.sel : o.i}">${g}</div>`
+      : `<div class="${cls}" title="${esc(title)}">${g}</div>`;
   }
   return `
     <section class="busmap" aria-label="LED bus">
