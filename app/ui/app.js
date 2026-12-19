@@ -197,6 +197,12 @@ function addRecent(path, name) {
   updateRecentMenu();
 }
 
+/** A recent layout's path: the folder is shortened with "…" so the file name stays visible (#79). */
+function recentPath(path) {
+  const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1;
+  return `<span class="p"><span class="dir">${esc(path.slice(0, cut))}</span><span class="file">${esc(path.slice(cut))}</span></span>`;
+}
+
 /** File › Open Recent shows the same list as the start screen (#39). */
 function updateRecentMenu() {
   invoke('set_recent_menu', { names: recentList().map((r) => r.name || r.path) }).catch(() => { /* no menu */ });
@@ -1049,7 +1055,7 @@ function welcomeHtml() {
         <div style="display:flex;align-items:center;gap:10px">${ICON.logo}<b style="font-size:17px">MobaLedLib Studio</b></div>
         <div class="navgroup">
           <div class="label" style="padding:0 8px 6px">Recent</div>
-          ${recent.length ? recent.map((r) => `<button class="recent" data-act="recent" data-path="${esc(r.path)}"><b>${esc(r.name)}</b><span class="p">${esc(r.path)}</span></button>`).join('') : '<div class="hint" style="padding:0 8px">Layouts you open or save show up here. Open one with <i>File › Open…</i> or drop it onto this window.</div>'}
+          ${recent.length ? recent.map((r) => `<button class="recent" data-act="recent" data-path="${esc(r.path)}" title="${esc(r.path)}"><b>${esc(r.name)}</b>${recentPath(r.path)}</button>`).join('') : '<div class="hint" style="padding:0 8px">Layouts you open or save show up here. Open one with <i>File › Open…</i> or drop it onto this window.</div>'}
         </div>
         <div class="dropzone">
           <b>Coming from the Excel generator?</b>
