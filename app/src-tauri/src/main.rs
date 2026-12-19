@@ -343,6 +343,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("add", "Add Effect…", Some("CmdOrCtrl+Shift+N"))?,
             &item("change", "Change Effect…", None)?,
             &item("dup", "Duplicate", Some("CmdOrCtrl+D"))?,
+            &item("comment", "Add Comment", None)?,
             &sep()?,
             &item("up", "Move Up", Some("Alt+Up"))?,
             &item("down", "Move Down", Some("Alt+Down"))?,
@@ -479,6 +480,8 @@ fn effect_menu<R: Runtime>(
             &[
                 // Adds below this row, like Add Effect… with the row selected (#57)
                 &item("ctx-add", "Add Effect…", true)?,
+                // Adds a comment line above this row (#58)
+                &item("ctx-comment", "Add Comment", true)?,
                 &sep()?,
                 &item("ctx-change", "Change Effect…", true)?,
                 &item("ctx-dup", "Duplicate", true)?,
