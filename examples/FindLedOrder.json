@@ -4,8 +4,8 @@
   "name": "FindLedOrder",
   "board": {
     "platform": "AM328",
-    "fqbn": "arduino:avr:nano:cpu=atmega328old",
-    "port": "COM11"
+    "fqbn": "arduino:avr:nano",
+    "port": ""
   },
   "settings": {
     "dcc_offset": 0,
@@ -1166,8 +1166,8 @@
           "description": "Test LED 9",
           "distributor": "",
           "plug": "",
-          "macro_text": "Const(#LED, C1, #InCh, 0, 150)",
-          "leds": "C1-1",
+          "macro_text": "Const(#LED, C2, #InCh, 0, 150)",
+          "leds": "C2-2",
           "in_cnt": 1,
           "loc_in_ch": 0,
           "led_channel": 0
