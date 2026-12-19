@@ -353,6 +353,23 @@ function deleteRow(i) {
   changed({ inspector: true });
 }
 
+/** A comment row: no effect, only a description. The Excel tool stores it as an ordinary inactive row,
+ *  and the generator skips it (#58). */
+function isComment(r) {
+  return !r.macro_text.trim() && !!r.description.trim() && !r.address.trim() && !r.leds.trim() && !r.distributor.trim() && !r.plug.trim();
+}
+
+/** Insert a comment above row i (at the end when nothing is selected). */
+function addComment(i) {
+  const at = i >= 0 ? i : rows().length;
+  const prev = rows()[i] ?? rows()[at - 1];
+  rows().splice(at, 0, newRow({ enabled: false, description: 'Comment', filter: state.group ?? (prev?.filter || '') }));
+  state.sel = at;
+  changed({ inspector: true });
+  renderSidebar();
+  setTimeout(() => { const el = document.querySelector('#inspector [data-bind="description"]'); el?.focus(); el?.select(); }, 0);
+}
+
 function duplicateRow(i) {
   const copy = JSON.parse(JSON.stringify(rows()[i]));
   rows().splice(i + 1, 0, copy);
@@ -491,6 +508,13 @@ function renderMain() {
 
   const list = rows().map((r, i) => [r, i]).filter(([r]) => rowVisible(r));
   const body = list.map(([r, i]) => {
+    if (isComment(r)) {
+      return `
+      <div class="trow comment" role="row" data-act="row" data-i="${i}" aria-selected="${i === state.sel}">
+        <div class="rownr" title="Row ${i + 1} of the sheet">${i + 1}</div>
+        <div class="ctext">${esc(r.description)}</div>
+      </div>`;
+    }
     const m = macroOf(r.macro_text);
     const err = errorsByRow.get(i);
     return `
@@ -875,6 +899,15 @@ function renderInspector() {
   const r = rows()[state.sel];
   if (!r) {
     el.innerHTML = `<div class="label">Inspector</div><div class="muted">Select an effect to edit it.</div>`;
+    return;
+  }
+  if (isComment(r)) {
+    el.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <span class="label">Comment</span>
+        <input class="input" data-bind="description" value="${esc(r.description)}" placeholder="Comment" style="font-size:16px;font-weight:600;height:38px">
+      </div>
+      <div class="hint">A line of text between the effects. It doesn’t end up in the Arduino program; the Excel tool keeps it as an inactive row with only a ${esc(tx('description'))}.</div>`;
     return;
   }
   const m = macroOf(r.macro_text);
@@ -1785,6 +1818,7 @@ async function perform(act, t = null, i = -1) {
     case 'up': if (rows()[state.sel]) moveRow(state.sel, -1); break;
     case 'down': if (rows()[state.sel]) moveRow(state.sel, 1); break;
     case 'dup': if (rows()[state.sel]) { duplicateRow(state.sel); renderSidebar(); } break;
+    case 'comment': if (state.layout) addComment(state.sel); break;
     case 'del': {
       const r = rows()[state.sel];
       if (!r) break;

@@ -120,6 +120,8 @@ button { cursor: default; }
 .tbody .trow:hover { background: #181C22; }
 .tbody .trow[aria-selected="true"] { background: var(--selected); box-shadow: inset 2px 0 0 var(--accent); }
 .tbody .trow.off { opacity: .55; }
+.tbody .trow.comment { padding-top: 7px; padding-bottom: 7px; }
+.trow.comment .ctext { grid-column: 2 / -1; color: var(--muted); font-style: italic; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tbody .trow:last-child { border-bottom: 0; }
 .cell-2 { min-width: 0; }
 .cell-2 .a { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

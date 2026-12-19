@@ -14,7 +14,7 @@ use serde::de::{Deserializer, MapAccess, Visitor};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::model::{Layout, Protocol, Sheet, LAYOUT_FORMAT, LAYOUT_VERSION};
+use crate::model::{Layout, Protocol, Row, Sheet, LAYOUT_FORMAT, LAYOUT_VERSION};
 use crate::pgf::{fqbn_from_build_options, parse_row, set_board};
 use crate::Error;
 
@@ -100,10 +100,9 @@ pub fn import(text_in: &str, name: &str) -> Result<Layout, Error> {
             }
             rows.push(parse_row(&parts, protocol));
         }
-        // The table always has spare rows at the end
-        while rows.last().is_some_and(|r| r == &Default::default()) {
-            rows.pop();
-        }
+        // Empty rows (the spare rows at the end, and blank rows used as spacing between parts of
+        // the layout) are left out: Studio groups with the Filter column and comment rows (#58)
+        rows.retain(|r| r != &Row::default());
         if rows.is_empty() {
             continue;
         }
@@ -141,6 +140,7 @@ mod tests {
                 ["", "Aktiv", "Filter", "Adresse", "Typ", "Start", "Beschreibung", "Verteiler", "Stecker", "Icon", "Name", "Macro", "Start LedNr", "LEDs", "InCnt", "Loc InCh", "Kanal"],
                 ["", "*", "", "", "", "", "Heartbeat", "Haupt", "P0", "", "Heartbeat LED", "RGB_Heartbeat_Color(#LED, 10, 50, 160, 1 Sek)", "0", "1", "0", "0", "0", "", ""],
                 ["", "", "", "", "", "", "Comment", "", "", "", "", "", "", "", "", "", "", "", ""],
+                ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
                 ["", "*", "Grp", "Nacht1", "AnAus", "", "Lamp", "MLL201", "P7", "", "LED", "Const(#LED, C1, #InCh, 0, 255)", "2", "C1-1", 1, 0, "0", "", ""],
                 ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
                 ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""]
@@ -180,7 +180,7 @@ mod tests {
     fn rows_skip_icon_and_name() {
         let l = import(SAMPLE, "Demo").unwrap();
         let rows = &l.sheets[0].rows;
-        assert_eq!(rows.len(), 3, "spare rows at the end are dropped");
+        assert_eq!(rows.len(), 3, "empty rows, in between and at the end, are dropped");
         assert!(rows[0].enabled);
         assert_eq!(rows[0].description, "Heartbeat");
         assert_eq!(rows[0].plug, "P0");
