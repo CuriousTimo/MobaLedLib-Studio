@@ -21,6 +21,9 @@ const state = {
   sel: -1,             // selected row index
   group: null,         // filter by "Filter" column value
   groupSel: new Map(), // group ("" = all) -> the row last selected in it
+  ctxGroup: null,      // the group a right-click was on
+  renaming: null,      // the group being renamed in the sidebar
+  multi: new Set(),    // the rows (objects) selected together with Ctrl/Shift+click; empty or one = single selection (#56)
   query: '',
   analysis: null,
   view: 'table',       // main area: 'table' or 'chain' (the LED chain, read only; issue #18)
@@ -76,6 +79,16 @@ const ROOM_TYPES = ('ROOM_DARK ROOM_BRIGHT ROOM_WARM_W ROOM_RED ROOM_D_RED ROOM_
   'CANDLE CANDLE1 CANDLE2 CANDLE3 SINGLE_LED1 SINGLE_LED2 SINGLE_LED3 SINGLE_LED1D SINGLE_LED2D SINGLE_LED3D SKIP_ROOM').split(' ');
 
 const CX_VALUES = ['C1', 'C2', 'C3', 'C12', 'C23', 'C_ALL'];
+// The colour of each single channel on a WS2812 module or WS2811 IC: C1 red, C2 green, C3 blue (#42, D#78)
+const CX_COLOURS = ['red', 'green', 'blue'];
+
+/** "C1" -> "red", "C23" -> "green + blue", "C_ALL" -> "red + green + blue", other values -> ''. */
+function cxColour(v) {
+  const t = String(v ?? '').trim().toUpperCase();
+  if (t === 'C_ALL') return CX_COLOURS.join(' + ');
+  const d = /^C([1-3]{1,3})$/.exec(t);
+  return d ? [...d[1]].map((c) => CX_COLOURS[c - 1]).join(' + ') : '';
+}
 
 // ---------------------------------------------------------------- helpers
 
@@ -197,12 +210,119 @@ function addRecent(path, name) {
   updateRecentMenu();
 }
 
-/** File › Open Recent shows the same list as the start screen (#39). */
-function updateRecentMenu() {
-  invoke('set_recent_menu', { names: recentList().map((r) => r.name || r.path) }).catch(() => { /* no menu */ });
+/** A recent layout's path: the folder is shortened with "…" so the file name stays visible (#79). */
+function recentPath(path) {
+  const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1;
+  return `<span class="p"><span class="dir">${esc(path.slice(0, cut))}</span><span class="file">${esc(path.slice(cut))}</span></span>`;
 }
 
-function setDirty(d = true) {
+/** File › Open Recent shows the same list as the start screen (#39). */
+function updateRecentMenu() {
+  // Layouts with the same name get their folder added, else the menu shows the same line twice
+  const list = recentList();
+  const base = list.map((r) => r.name || r.path);
+  const names = list.map((r, k) => {
+    if (base.filter((b) => b === base[k]).length < 2) return base[k];
+    const parts = r.path.split(/[\\/]/);
+    const file = parts[parts.length - 1];
+    const same = list.filter((x) => (x.name || x.path) === base[k] && x.path.split(/[\\/]/).pop() === file).length;
+    return `${base[k]} — ${same > 1 && parts.length > 1 ? parts[parts.length - 2] + '/' : ''}${file}`;
+  });
+  invoke('set_recent_menu', { names }).catch(() => { /* no menu */ });
+}
+
+// ---------------------------------------------------------------- undo / redo (#94)
+
+/** The layout as it was after each change, newest last; `undoNow` is the layout as it is now. Typing in one
+ *  field is one step: the input handler names the field in `undoMerge`, and a change to the same field
+ *  replaces the newest step's "now" instead of adding a step. */
+const UNDO_MAX = 100;
+const undo = { back: [], fwd: [], now: null, merge: null, nextMerge: null, saved: null };
+
+function undoSnap() {
+  return { json: JSON.stringify(state.layout), sheet: state.sheet, sel: state.sel };
+}
+
+function resetUndo() {
+  undo.back = []; undo.fwd = []; undo.merge = null; undo.nextMerge = null;
+  undo.now = state.layout ? undoSnap() : null;
+}
+
+/** Called after every change (from setDirty). */
+function recordUndo() {
+  const merge = undo.nextMerge;
+  undo.nextMerge = null;
+  if (!state.layout || !undo.now) return;
+  const snap = undoSnap();
+  if (snap.json === undo.now.json) return;
+  if (!(merge && merge === undo.merge)) {
+    undo.back.push(undo.now);
+    if (undo.back.length > UNDO_MAX) undo.back.shift();
+  }
+  undo.merge = merge;
+  undo.fwd = [];
+  undo.now = snap;
+}
+
+function undoStep(from, to) {
+  const target = from.pop();
+  if (!target || !state.layout) return;
+  to.push(undo.now);
+  // the selection goes to where the change was: the newer of the two snapshots knows it
+  const at = to === undo.fwd ? undo.now : target;
+  state.layout = JSON.parse(target.json);
+  undo.now = target;
+  undo.merge = null;
+  state.sheet = Math.min(at.sheet, state.layout.sheets.length - 1);
+  state.sel = Math.min(at.sel, rows().length - 1);
+  clearMulti();
+  state.groupSel.clear();
+  if (state.group !== null && !rows().some((r) => r.filter.trim() === state.group)) state.group = null;
+  if (state.modal) closeModal();
+  const dirty = target.json !== undo.saved;
+  state.dirty = dirty;
+  render();
+  setDirty(dirty, false);
+  analyze();
+}
+
+/** A text field that isn't part of the layout (search, dialogs) keeps its own undo. */
+function ownUndoField(el = document.activeElement) {
+  if (!el?.matches?.('input, textarea') || el.type === 'checkbox') return false;
+  return !(el.dataset.bind || el.dataset.set || el.id === 'sel-group' || el.id === 'sheet-name' || el.id === 'group-rename');
+}
+
+// Such a field keeps its own short history: the menu's Undo is ours, so the browser's own is not reached.
+// Typing within a second is one step. Kept by the field's id, as some fields are drawn anew on each key.
+const fieldHist = new Map();
+const fieldKey = (el) => el.id || el.dataset.pv || el.dataset.room || el.name || '';
+
+document.addEventListener('beforeinput', (ev) => {
+  const el = ev.target;
+  if (!ownUndoField(el)) return;
+  const k = fieldKey(el);
+  if (!fieldHist.has(k)) fieldHist.set(k, { back: [], fwd: [], at: 0 });
+  const h = fieldHist.get(k);
+  const now = Date.now();
+  if (now - h.at > 1000) h.back.push(el.value);
+  h.at = now;
+  h.fwd = [];
+});
+
+function fieldUndo(el, back) {
+  const h = fieldHist.get(fieldKey(el));
+  const from = back ? h?.back : h?.fwd;
+  if (!from?.length) return;
+  (back ? h.fwd : h.back).push(el.value);
+  el.value = from.pop();
+  h.at = 0;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function setDirty(d = true, record = true) {
+  if (d && record) recordUndo();
+  // the layout as saved, so undoing back to it shows no unsaved changes
+  if (!d) undo.saved = state.layout ? JSON.stringify(state.layout) : null;
   state.dirty = d;
   document.title = state.layout ? `${state.layout.name}${d ? ' •' : ''} — MobaLedLib Studio` : 'MobaLedLib Studio';
   const chip = $('#dirty-chip');
@@ -246,7 +366,8 @@ function loadLayout(layout, path, imported = false) {
   state.groupSel.clear();
   state.query = '';
   state.analysis = null;
-  setDirty(imported);
+  setDirty(imported, false);
+  resetUndo();
   if (path) addRecent(path, layout.name);
   render();
   analyze();
@@ -272,6 +393,7 @@ async function actNew() {
   state.layout = null;
   state.path = null;
   setDirty(false);
+  resetUndo();
   render();
 }
 
@@ -282,6 +404,21 @@ async function actOpen(importPgf = false) {
     if (!r) return;
     loadLayout(r.layout, r.path, r.imported);
     if (r.imported) toast('Imported. Save it as a layout file to keep your changes.');
+  } catch (e) {
+    toast(errText(e), true);
+  }
+}
+
+/** The example layouts built into the app (examples/), by name. */
+let EXAMPLES = [];
+
+/** Open an example: it has no path, so Save asks for a new file. */
+async function actOpenExample(i) {
+  if (!(await guardUnsaved())) return;
+  try {
+    const r = await invoke('open_example', { index: i });
+    loadLayout(r.layout, null, false);
+    toast('Example opened. Save it as your own layout file to keep your changes.');
   } catch (e) {
     toast(errText(e), true);
   }
@@ -338,19 +475,166 @@ function newRow(base = {}) {
   };
 }
 
+/** The groups of the sheet, in table order. */
+function groupNames() {
+  return [...new Set(rows().map((x) => x.filter.trim()).filter(Boolean))];
+}
+
+/** Move a row one place up or down among the rows shown: with a group selected it passes the rows of
+ *  other groups in between, so it stays next to its own group (#40). */
 function moveRow(i, d) {
   const r = rows();
-  const j = i + d;
+  let j = i + d;
+  while (j >= 0 && j < r.length && !rowVisible(r[j])) j += d;
   if (j < 0 || j >= r.length) return;
-  [r[i], r[j]] = [r[j], r[i]];
+  const [row] = r.splice(i, 1);
+  r.splice(j, 0, row);
   state.sel = j;
   changed({ inspector: true });
 }
 
 function deleteRow(i) {
-  rows().splice(i, 1);
-  state.sel = Math.min(i, rows().length - 1);
+  const r = rows();
+  r.splice(i, 1);
+  // select the next row shown, else the one before it (#40)
+  let j = i;
+  while (j < r.length && !rowVisible(r[j])) j++;
+  if (j >= r.length) { j = Math.min(i, r.length) - 1; while (j >= 0 && !rowVisible(r[j])) j--; }
+  state.sel = j;
   changed({ inspector: true });
+}
+
+// ---------------------------------------------------------------- selecting more than one row (#56)
+
+/** True when more than one row is selected. */
+function isMulti() {
+  for (const r of state.multi) if (!rows().includes(r)) state.multi.delete(r);
+  return state.multi.size > 1;
+}
+
+/** The indexes of the selected rows, in table order. */
+function selIndexes() {
+  if (!isMulti()) return rows()[state.sel] ? [state.sel] : [];
+  return rows().map((r, i) => (state.multi.has(r) ? i : -1)).filter((i) => i >= 0);
+}
+
+function isSelected(r, i) {
+  return isMulti() ? state.multi.has(r) : i === state.sel;
+}
+
+function clearMulti() { state.multi.clear(); }
+
+/** Ctrl/Cmd+click adds or removes a row; Shift+click selects from the last clicked row to this one,
+ *  only the rows shown (with a group selected: only its rows). */
+function selectWith(i, add, range) {
+  const r = rows();
+  if (!isMulti()) { state.multi.clear(); if (r[state.sel]) state.multi.add(r[state.sel]); }
+  if (range && r[state.sel]) {
+    const [a, b] = state.sel < i ? [state.sel, i] : [i, state.sel];
+    if (!add) state.multi.clear();
+    for (let k = a; k <= b; k++) if (rowVisible(r[k])) state.multi.add(r[k]);
+    // state.sel stays the anchor of the range
+  } else if (state.multi.has(r[i]) && state.multi.size > 1) {
+    state.multi.delete(r[i]);
+    if (state.sel === i) state.sel = r.indexOf([...state.multi].at(-1));
+  } else {
+    state.multi.add(r[i]);
+    state.sel = i;
+  }
+  if (state.multi.size <= 1) state.multi.clear();
+  renderMain();
+  renderInspector();
+}
+
+/** The rows shown, as indexes. */
+function shownIndexes() {
+  return rows().map((r, i) => (rowVisible(r) ? i : -1)).filter((i) => i >= 0);
+}
+
+/** A selection can only be moved as one block: no shown row between its rows (#56, as agreed with Jeroen). */
+function selIsBlock() {
+  const shown = shownIndexes();
+  const pos = selIndexes().map((i) => shown.indexOf(i));
+  return pos.every((p, k) => p >= 0 && (k === 0 || p === pos[k - 1] + 1));
+}
+
+/** Move the selected block one shown row up or down, keeping its order. */
+function moveSel(d) {
+  if (!isMulti()) { if (rows()[state.sel]) moveRow(state.sel, d); return; }
+  if (!selIsBlock()) { toast('Only a continuous block of effects can be moved.', true); return; }
+  const r = rows();
+  const idx = selIndexes();
+  let j = d < 0 ? idx[0] - 1 : idx[idx.length - 1] + 1;
+  while (j >= 0 && j < r.length && !rowVisible(r[j])) j += d;
+  if (j < 0 || j >= r.length) return;
+  const neighbour = r[j];
+  const block = idx.map((i) => r[i]);
+  const anchor = r[state.sel];
+  for (let k = idx.length - 1; k >= 0; k--) r.splice(idx[k], 1);
+  const at = r.indexOf(neighbour) + (d > 0 ? 1 : 0);
+  r.splice(at, 0, ...block);
+  state.sel = r.indexOf(anchor);
+  changed({ inspector: true });
+}
+
+/** Copies of the selected rows, without the gaps between them, placed after the last one. */
+function duplicateSel() {
+  if (!isMulti()) { if (rows()[state.sel]) duplicateRow(state.sel); return; }
+  const r = rows();
+  const idx = selIndexes();
+  const copies = idx.map((i) => JSON.parse(JSON.stringify(r[i])));
+  const at = idx[idx.length - 1] + 1;
+  r.splice(at, 0, ...copies);
+  state.multi = new Set(copies);
+  state.sel = at;
+  changed({ inspector: true });
+}
+
+function deleteSel() {
+  const idx = selIndexes();
+  if (idx.length <= 1) { if (idx.length) deleteRow(idx[0]); return; }
+  const r = rows();
+  for (let k = idx.length - 1; k >= 0; k--) r.splice(idx[k], 1);
+  clearMulti();
+  let j = idx[0];
+  while (j < r.length && !rowVisible(r[j])) j++;
+  if (j >= r.length) { j = Math.min(idx[0], r.length) - 1; while (j >= 0 && !rowVisible(r[j])) j--; }
+  state.sel = j;
+  changed({ inspector: true });
+}
+
+/** Gives every row of group `from` on this sheet the group `to` ('' takes the group off). */
+function renameGroup(from, to) {
+  state.renaming = null;
+  if (to !== from) {
+    for (const r of rows()) if (r.filter.trim() === from) r.filter = to;
+    if (state.group === from) state.group = to || null;
+    changed({ inspector: true });
+  }
+  renderSidebar();
+}
+
+function setSel(key, value) {
+  for (const i of selIndexes()) rows()[i][key] = value;
+  changed({ inspector: true });
+  if (key === 'filter') renderSidebar();
+}
+
+/** A comment row: no effect, only a description. The Excel tool stores it as an ordinary inactive row,
+ *  and the generator skips it (#58). */
+function isComment(r) {
+  return !r.macro_text.trim() && !!r.description.trim() && !r.address.trim() && !r.leds.trim() && !r.distributor.trim() && !r.plug.trim();
+}
+
+/** Insert a comment above row i (at the end when nothing is selected). */
+function addComment(i) {
+  const at = i >= 0 ? i : rows().length;
+  const prev = rows()[i] ?? rows()[at - 1];
+  rows().splice(at, 0, newRow({ enabled: false, description: 'Comment', filter: state.group ?? (prev?.filter || '') }));
+  state.sel = at;
+  changed({ inspector: true });
+  renderSidebar();
+  setTimeout(() => { const el = document.querySelector('#inspector [data-bind="description"]'); el?.focus(); el?.select(); }, 0);
 }
 
 function duplicateRow(i) {
@@ -382,7 +666,7 @@ function render() {
     renderStatus();
   }
   renderModal();
-  setDirty(state.dirty);
+  setDirty(state.dirty, false);
 }
 
 function renderTopbar() {
@@ -424,11 +708,12 @@ function renderSidebar() {
       <button class="navitem" data-act="group" data-g="" aria-current="${state.group === null}">
         <span class="dot" style="background:var(--muted)"></span><span class="grow">All effects</span><span class="count">${rows().length}</span>
       </button>
-      ${[...groups].map(([g, n]) => `
+      ${[...groups].map(([g, n]) => state.renaming === g ? `
+        <input class="input" id="group-rename" data-g="${esc(g)}" value="${esc(g)}" aria-label="New name of the group">` : `
         <button class="navitem" data-act="group" data-g="${esc(g)}" aria-current="${state.group === g}">
           <span class="dot" style="background:var(--light);border-radius:2px"></span><span class="grow">${esc(g)}</span><span class="count">${n}</span>
         </button>`).join('')}
-      ${groups.size === 0 ? `<div class="hint" style="padding:0 8px">Fill in “${esc(tx('filter'))}” in the inspector to group effects.</div>` : ''}
+      ${groups.size === 0 ? `<div class="hint" style="padding:0 8px">Fill in “Group” in the inspector to group effects.</div>` : ''}
     </div>`;
 }
 
@@ -467,9 +752,18 @@ function outputCell(r, m, i) {
   const leds = r.leds.trim();
   if (/C/.test(leds)) {
     const ch = leds.replace('^', '').trim().replace(/^C/, 'ch ').replace('-', '–');
-    return `<span class="leddots"><span></span></span><span>Single LED ${esc(ch)}${pos}</span>`;
+    // "C2-3" = channels 2 to 3: green and blue
+    const [a, b = a] = (leds.replace('^', '').trim().match(/\d/g) || []).map(Number);
+    const colour = a && b <= 3 ? CX_COLOURS.slice(a - 1, b).join(' + ') : '';
+    return `<span class="leddots"><span></span></span><span>Single LED ${esc(ch)}${colour ? ` (${colour})` : ''}${pos}</span>`;
   }
   const n = parseInt(leds, 10) || 0;
+  if (n < 0) {
+    // Next_LED(-1) and the like: the LED pointer goes back, so the next row writes LEDs again
+    const leds = start == null ? '' : `#${start + n}${n === -1 ? '' : `–${start - 1}`}`;
+    const tip = `Goes back ${-n} LED${n === -1 ? '' : 's'}: the next row writes to ${leds ? `LED ${leds}` : 'LEDs'} again`;
+    return `${ICON.logic}<span title="${esc(tip)}">Back ${-n}${leds ? ` · reuses ${leds}` : ''}</span>`;
+  }
   const dots = '<span></span>'.repeat(Math.min(Math.max(n, 1), 5));
   return `<span class="leddots">${dots}</span><span>${n} LED${n === 1 ? '' : 's'}${pos}</span>`;
 }
@@ -491,10 +785,17 @@ function renderMain() {
 
   const list = rows().map((r, i) => [r, i]).filter(([r]) => rowVisible(r));
   const body = list.map(([r, i]) => {
+    if (isComment(r)) {
+      return `
+      <div class="trow comment" role="row" data-act="row" data-i="${i}" aria-selected="${isSelected(r, i)}">
+        <div class="rownr" title="Row ${i + 1} of the sheet">${i + 1}</div>
+        <div class="ctext">${esc(r.description)}</div>
+      </div>`;
+    }
     const m = macroOf(r.macro_text);
     const err = errorsByRow.get(i);
     return `
-      <div class="trow ${r.enabled ? '' : 'off'}" role="row" data-act="row" data-i="${i}" aria-selected="${i === state.sel}">
+      <div class="trow ${r.enabled ? '' : 'off'}" role="row" data-act="row" data-i="${i}" aria-selected="${isSelected(r, i)}">
         <div class="rownr" title="Row ${i + 1} of the sheet">${i + 1}${err ? `<span class="rowerr" title="${esc(err)}">!</span>` : ''}</div>
         <button class="switch" role="switch" aria-checked="${r.enabled}" aria-label="Enable" data-act="toggle" data-i="${i}"><span></span></button>
         <div class="cell-2"><div class="a">${esc(r.description || (m ? macroTitle(m) : 'Untitled'))}</div><div class="b">${esc(r.filter)}</div></div>
@@ -803,6 +1104,7 @@ function chainHtml() {
         const n = rowLedCount(r);
         let pos;
         if (start == null) pos = '<span class="muted">off</span>';
+        else if ((parseInt(r.leds, 10) || 0) < 0) pos = `<span class="muted">back to #${start + parseInt(r.leds, 10)}</span>`;
         else if (kind === 'logic' || n === 0) pos = '<span class="muted">no LED</span>';
         else if (/C/.test(r.leds)) pos = `#${start} <span class="muted">${esc(r.leds.replace('^', '').trim())}</span>`;
         else pos = n === 1 ? `#${start}` : `#${start}–${start + n - 1}`;
@@ -838,7 +1140,14 @@ function busmapHtml() {
     const kind = outputKind(r, m);
     const leds = r.leds.trim();
     const n = /C/.test(leds) ? 1 : Math.max(parseInt(leds, 10) || 0, 0);
-    for (let k = 0; k < n; k++) if (!owner.has(start + k)) owner.set(start + k, { i, kind, name: r.description || (m ? macroTitle(m) : '') });
+    // Rows can share an LED: the single channels C1/C2/C3 of one WS2811, or an LED reused with Next_LED(-1).
+    // The first row decides how the cell is drawn; every row that uses it can highlight it (issue #83).
+    const name = r.description || (m ? macroTitle(m) : '');
+    for (let k = 0; k < n; k++) {
+      const o = owner.get(start + k);
+      if (o) { o.rows.push(i); if (name && !o.names.includes(name)) o.names.push(name); }
+      else owner.set(start + k, { i, kind, rows: [i], names: name ? [name] : [] });
+    }
   });
   const used = a.leds_per_channel[0];
   const shown = Math.min(Math.max(32, Math.ceil(used / 32) * 32), 256);
@@ -847,11 +1156,16 @@ function busmapHtml() {
     const o = owner.get(n);
     if (!o) { cells += `<div title="#${n} free"></div>`; continue; }
     const shownRow = rowVisible(rows()[o.i]);
-    const cls = (o.kind === 'servo' ? 'servo' : o.kind === 'sound' ? 'sound' : 'led') + (o.i === state.sel ? ' sel' : '') + (shownRow ? '' : ' dim');
+    // with more than one row selected, every LED of the selection is marked (#56)
+    const own = o.rows.includes(state.sel);
+    const sel = own || (isMulti() && o.rows.some((k) => state.multi.has(rows()[k])));
+    const cls = (o.kind === 'servo' ? 'servo' : o.kind === 'sound' ? 'sound' : 'led') + (sel ? ' sel' : '') + (shownRow ? '' : ' dim');
     const g = o.kind === 'servo' ? 'S' : o.kind === 'sound' ? '♪' : '';
+    const title = `#${n} — ${o.names.join(', ')}`;
+    // a click selects the cell's first row, or keeps the selection when it is already one of its rows
     cells += shownRow
-      ? `<div class="${cls}" title="#${n} — ${esc(o.name)}" data-act="row" data-i="${o.i}">${g}</div>`
-      : `<div class="${cls}" title="#${n} — ${esc(o.name)}">${g}</div>`;
+      ? `<div class="${cls}" title="${esc(title)}" data-act="row" data-i="${own ? state.sel : o.i}">${g}</div>`
+      : `<div class="${cls}" title="${esc(title)}">${g}</div>`;
   }
   return `
     <section class="busmap" aria-label="LED bus">
@@ -877,6 +1191,55 @@ function renderInspector() {
     el.innerHTML = `<div class="label">Inspector</div><div class="muted">Select an effect to edit it.</div>`;
     return;
   }
+  if (isMulti()) {
+    const idx = selIndexes();
+    const sel = idx.map((k) => rows()[k]);
+    const groups = [...new Set(sel.map((x) => x.filter.trim()))];
+    const block = selIsBlock();
+    const notBlock = block ? '' : 'disabled title="Only a continuous block of effects can be moved"';
+    el.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <span class="label">Selection</span>
+        <div style="font-size:16px;font-weight:600">${idx.length} effects selected</div>
+      </div>
+      <div class="section">
+        <div class="h">Arrange</div>
+        <div class="grid2">
+          <button class="btn" data-act="up" ${notBlock}>Move Up</button>
+          <button class="btn" data-act="down" ${notBlock}>Move Down</button>
+          <button class="btn" data-act="dup">Duplicate</button>
+          <button class="btn" data-act="del">Delete…</button>
+        </div>
+        ${block ? '' : '<div class="hint">Moving works on a continuous block of effects.</div>'}
+      </div>
+      <div class="section">
+        <div class="h">Active</div>
+        <div class="grid2">
+          <button class="btn" data-act="sel-enable">Enable all</button>
+          <button class="btn" data-act="sel-disable">Disable all</button>
+        </div>
+      </div>
+      <div class="section">
+        <label class="field" title="${esc(`Stored in the column “${tx('filter')}”, as in the Excel tool`)}">Group
+          <input class="input" id="sel-group" value="${groups.length === 1 ? esc(groups[0]) : ''}" list="group-names" placeholder="${groups.length > 1 ? 'Several groups · type one for all' : 'No group · pick one or type a new name'}"></label>
+        <datalist id="group-names">${groupNames().map((g) => `<option value="${esc(g)}"></option>`).join('')}</datalist>
+        <div class="hint">Sets the group of all ${idx.length} effects.</div>
+      </div>
+      <div class="hint">Ctrl+click (⌘+click on a Mac) adds or removes an effect, Shift+click selects a range. <button class="btn small" data-act="sel-one">Select one</button></div>`;
+    return;
+  }
+  if (isComment(r)) {
+    el.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <span class="label">Comment</span>
+        <input class="input" data-bind="description" value="${esc(r.description)}" placeholder="Comment" style="font-size:16px;font-weight:600;height:38px">
+        <label class="field" title="${esc(`Stored in the column “${tx('filter')}”, as in the Excel tool`)}">Group
+          <input class="input" data-bind="filter" value="${esc(r.filter)}" list="group-names" placeholder="No group · pick one or type a new name"></label>
+        <datalist id="group-names">${groupNames().map((g) => `<option value="${esc(g)}"></option>`).join('')}</datalist>
+      </div>
+      <div class="hint">A line of text between the effects. It doesn’t end up in the Arduino program; the Excel tool keeps it as an inactive row with only a ${esc(tx('description'))}.</div>`;
+    return;
+  }
   const m = macroOf(r.macro_text);
   const sx = sheet().protocol === 'Selectrix';
   const params = m ? paramRows(m, r.macro_text) : [];
@@ -888,6 +1251,9 @@ function renderInspector() {
     <div style="display:flex;flex-direction:column;gap:4px">
       <span class="label">${esc(m ? (macroGroups(m)[0] || 'Effect') : 'Effect')}</span>
       <input class="input" data-bind="description" value="${esc(r.description)}" placeholder="Name / description" style="font-size:16px;font-weight:600;height:38px">
+      <label class="field" title="${esc(`Stored in the column “${tx('filter')}”, as in the Excel tool`)}">Group
+        <input class="input" data-bind="filter" value="${esc(r.filter)}" list="group-names" placeholder="No group · pick one or type a new name"></label>
+      <datalist id="group-names">${groupNames().map((g) => `<option value="${esc(g)}"></option>`).join('')}</datalist>
     </div>
     <div id="insp-diag"></div>
 
@@ -915,7 +1281,6 @@ function renderInspector() {
       ${sx ? `<label class="field">${esc(tx('type'))}<select class="select" data-bind="input_type" ${lockInput}><option value="">—</option>${INPUT_TYPES.map(([v, l]) => `<option value="${v}" ${r.input_type === v ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}</select></label>` : ''}
       <div class="grid2">
         <label class="field">${esc(tx('start_value'))}<input class="input mono" data-bind="start_value" value="${esc(r.start_value)}" placeholder="0"></label>
-        <label class="field">${esc(tx('filter'))}<input class="input" data-bind="filter" value="${esc(r.filter)}" placeholder="e.g. Station"></label>
       </div>
       <div class="hint">${noInput
         ? (r.address.trim()
@@ -980,7 +1345,8 @@ function paramRows(m, text) {
     }
     const v = args[ai++];
     if (n === 'LED' || n === 'B_LED' || n === 'InCh' || v == null) continue;
-    out.push({ label: paramLabel(n), value: v });
+    const colour = cat.params.get(n)?.type === 'CX' ? cxColour(v) : '';
+    out.push({ label: paramLabel(n), value: colour ? `${v} · ${colour}` : v });
   }
   return out;
 }
@@ -1039,8 +1405,12 @@ function welcomeHtml() {
         <div style="display:flex;align-items:center;gap:10px">${ICON.logo}<b style="font-size:17px">MobaLedLib Studio</b></div>
         <div class="navgroup">
           <div class="label" style="padding:0 8px 6px">Recent</div>
-          ${recent.length ? recent.map((r) => `<button class="recent" data-act="recent" data-path="${esc(r.path)}"><b>${esc(r.name)}</b><span class="p">${esc(r.path)}</span></button>`).join('') : '<div class="hint" style="padding:0 8px">Layouts you open or save show up here. Open one with <i>File › Open…</i> or drop it onto this window.</div>'}
+          ${recent.length ? recent.map((r) => `<button class="recent" data-act="recent" data-path="${esc(r.path)}" title="${esc(r.path)}"><b>${esc(r.name)}</b>${recentPath(r.path)}</button>`).join('') : '<div class="hint" style="padding:0 8px">Layouts you open or save show up here. Open one with <i>File › Open…</i> or drop it onto this window.</div>'}
         </div>
+        ${EXAMPLES.length ? `<div class="navgroup">
+          <div class="label" style="padding:0 8px 6px">Examples</div>
+          ${EXAMPLES.map((name, i) => `<button class="recent" data-act="example" data-i="${i}"><b>${esc(name)}</b></button>`).join('')}
+        </div>` : ''}
         <div class="dropzone">
           <b>Coming from the Excel generator?</b>
           <span class="muted" style="line-height:1.5">In Excel, use <i>Save data to file</i>, then drop the <span class="mono">.MLL_pgf</span> file onto this window or choose <i>File › Import .MLL_pgf…</i> All sheets and effects come across.</span>
@@ -1096,6 +1466,12 @@ function renderModal() {
   const kept = m.type === 'picker' ? pickerScroll(m) : null;
   root.innerHTML = `<div class="backdrop" data-act="backdrop">${html}</div>`;
   if (kept) kept();
+  if (m.type === 'picker' && m.reveal) {
+    m.reveal = false;
+    for (const el of document.querySelectorAll('.picker-cats [aria-current="true"], .picker-list [aria-selected="true"]')) {
+      el.scrollIntoView({ block: 'center' });
+    }
+  }
   if (m.type === 'picker') $('#picker-q')?.focus();
   if (m.type === 'upload') { const lg = $('#log'); if (lg) lg.scrollTop = lg.scrollHeight; }
 }
@@ -1130,7 +1506,12 @@ function openPicker(editIndex = -1) {
   if (editIndex >= 0) {
     const r = rows()[editIndex];
     const def = macroOf(r.macro_text);
-    if (def) selectMacro(m, def, r.macro_text);
+    if (def) {
+      selectMacro(m, def, r.macro_text);
+      // Start in the effect's own group, with the list scrolled to the effect (#43)
+      m.cat = groupKey(def);
+      m.reveal = true;
+    }
   }
   state.modal = m;
   renderModal();
@@ -1256,7 +1637,7 @@ function pickerDetail(m, def) {
     const v = m.values[n] ?? '';
     let input;
     if (p?.type === 'CX') {
-      input = `<select class="select" data-pv="${esc(n)}">${CX_VALUES.map((c) => `<option ${c === v ? 'selected' : ''}>${c}</option>`).join('')}</select>`;
+      input = `<select class="select" data-pv="${esc(n)}">${CX_VALUES.map((c) => `<option value="${c}" ${c === v ? 'selected' : ''}>${c} · ${cxColour(c)}</option>`).join('')}</select>`;
     } else if (p && (p.type === 'List' || /Values:/.test(p.options))) {
       const vals = (p.options.split(';').find((s) => s.trim().startsWith('Values:')) || '').replace(/^\s*Values:/, '').split(',').map((s) => s.trim()).filter(Boolean);
       input = `<select class="select" data-pv="${esc(n)}">${(vals.includes(v) ? vals : [v, ...vals]).map((c) => `<option ${c === v ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
@@ -1264,14 +1645,17 @@ function pickerDetail(m, def) {
       input = `<input class="input mono" data-pv="${esc(n)}" value="${esc(v)}">`;
     }
     const range = p && (p.min || p.max) ? ` (${p.min || '…'} – ${p.max || '…'})` : '';
-    return `<label class="field">${esc(label)}${esc(range)}${input}${pt.hint ? `<span class="hint">${esc(pt.hint.split('\n')[0])}</span>` : ''}</label>`;
+    // Studio's own notation (D#78): a range of names in Counter's list
+    const extra = n === 'OutList' ? '<span class="hint">Separate the names with commas, or give a range: <code>Out0..Out10</code>.</span>' : '';
+    return `<label class="field">${esc(label)}${esc(range)}${input}${pt.hint ? `<span class="hint">${esc(pt.hint.split('\n')[0])}</span>` : ''}${extra}</label>`;
   }).join('');
   const hasRest = protoParams(def.prototype).includes('...');
   // Only House and GasLights have a list of rooms or lights; for Logic "..." is the expression
   const rt = paramText(cat.params.get('...'));
   const restField = hasRest && def.dialog !== 'House' ? `
     <label class="field">${esc(rt.label || '...')}<input class="input mono" data-rest value="${esc(m.extra[0] ?? '')}">
-      ${rt.hint ? `<span class="hint">${esc(rt.hint.split('\n')[0])}</span>` : ''}</label>` : '';
+      ${rt.hint ? `<span class="hint">${esc(rt.hint.split('\n')[0])}</span>` : ''}
+      <span class="hint">Brackets may group terms for readability, e.g. <code>(#InCh AND #InCh+1) OR #InCh+2</code>. They are left out in the header.</span></label>` : '';
   const rooms = hasRest && def.dialog === 'House' ? `
     <div class="section">
       <div class="h">${def.dialog === 'House' ? 'Rooms' : 'Lights'} — one LED each</div>
@@ -1306,10 +1690,14 @@ async function pickerApply() {
     const f = await invoke('fill_macro', { name: def.name, values: m.values, extra: m.extra });
     if (m.edit >= 0) {
       const r = rows()[m.edit];
+      // a comment row is inactive; once it gets an effect, the effect should run
+      if (isComment(r)) r.enabled = true;
       Object.assign(r, { macro_text: f.macro_text, leds: f.leds, in_cnt: f.in_cnt, loc_in_ch: f.loc_in_ch });
       if (f.in_cnt > 0 && !r.input_type) r.input_type = f.in_cnt > 1 ? 'red' : 'on_off';
     } else {
-      const at = state.sel >= 0 ? state.sel + 1 : rows().length;
+      // after the selected effect; with a group shown and nothing selected, after the group's last effect (#40)
+      const lastShown = rows().findLastIndex((x) => rowVisible(x));
+      const at = state.sel >= 0 ? state.sel + 1 : (state.group !== null && lastShown >= 0 ? lastShown + 1 : rows().length);
       const prev = rows()[state.sel];
       const r = newRow({
         macro_text: f.macro_text, leds: f.leds, in_cnt: f.in_cnt, loc_in_ch: f.loc_in_ch,
@@ -1710,6 +2098,9 @@ document.addEventListener('click', async (ev) => {
   if (!t) return;
   const i = t.dataset.i != null ? Number(t.dataset.i) : -1;
   if (t.dataset.act === 'backdrop' && ev.target !== t) return;
+  // Ctrl/Cmd+click and Shift+click on a table row select more than one (#56)
+  const add = IS_MAC ? ev.metaKey : ev.ctrlKey;
+  if (t.dataset.act === 'row' && t.classList.contains('trow') && (add || ev.shiftKey) && rows()[i]) { selectWith(i, add, ev.shiftKey); return; }
   await perform(t.dataset.act, t, i);
 });
 
@@ -1731,6 +2122,7 @@ async function perform(act, t = null, i = -1) {
     case 'saveas': await actSave(true); break;
     case 'export': await actExport(); break;
     case 'recent': await actOpenPath(t.dataset.path); break;
+    case 'example': await actOpenExample(i); break;
     case 'settings': if (state.layout) { state.modal = { type: 'settings' }; renderModal(); } break;
 
     // welcome
@@ -1739,7 +2131,7 @@ async function perform(act, t = null, i = -1) {
     case 'create': await createLayout($('#new-name').value.trim(), state.welcome.protocol, state.welcome.platform); break;
 
     // sheets & groups
-    case 'sheet': state.sheet = i; state.sel = rows().length ? 0 : -1; state.group = null; state.groupSel.clear(); state.analysis = null; render(); analyze(); break;
+    case 'sheet': clearMulti(); state.sheet = i; state.sel = rows().length ? 0 : -1; state.group = null; state.groupSel.clear(); state.analysis = null; render(); analyze(); break;
     case 'add-sheet': state.modal = { type: 'sheet', name: `Sheet ${state.layout.sheets.length + 1}`, protocol: sheet().protocol }; renderModal(); break;
     case 'sheet-protocol': m.name = $('#sheet-new-name').value; m.protocol = t.dataset.v; renderModal(); break;
     case 'sheet-create': {
@@ -1754,6 +2146,28 @@ async function perform(act, t = null, i = -1) {
       changed();
       break;
     }
+    case 'undo': case 'redo':
+      // in a search or dialog field the keys undo the typing there
+      if (ownUndoField()) { fieldUndo(document.activeElement, act === 'undo'); break; }
+      if (state.modal) break;
+      if (act === 'undo') undoStep(undo.back, undo.fwd); else undoStep(undo.fwd, undo.back);
+      break;
+    case 'rename-group': {
+      if (state.ctxGroup == null) break;
+      state.renaming = state.ctxGroup;
+      renderSidebar();
+      const f = $('#group-rename');
+      if (f) { f.focus(); f.select(); }
+      break;
+    }
+    case 'ungroup': {
+      const g = state.ctxGroup;
+      const n = rows().filter((r) => r.filter.trim() === g).length;
+      if (g && await dialog.ask(`The group is taken off its ${n} ${n === 1 ? 'effect' : 'effects'}. The effects stay.`, { title: `Remove group “${g}”?`, kind: 'warning', okLabel: 'Remove', cancelLabel: tx('cancel') })) {
+        renameGroup(g, '');
+      }
+      break;
+    }
     case 'del-sheet':
       if (await dialog.ask(`“${sheet().name}” and its ${rows().length} effects will be removed.`, { title: 'Delete sheet?', kind: 'warning', okLabel: 'Delete', cancelLabel: tx('cancel') })) {
         state.layout.sheets.splice(state.sheet, 1);
@@ -1763,18 +2177,30 @@ async function perform(act, t = null, i = -1) {
         changed();
       }
       break;
-    case 'group': rememberSel(); state.group = t.dataset.g === '' ? null : t.dataset.g; keepSelVisible(); renderSidebar(); renderMain(); renderInspector(); renderDiag(); break;
+    case 'group': clearMulti(); rememberSel(); state.group = t.dataset.g === '' ? null : t.dataset.g; keepSelVisible(); renderSidebar(); renderMain(); renderInspector(); renderDiag(); break;
 
     // rows
-    case 'row': if (state.sel !== i) { state.sel = i; renderMain(); renderInspector(); } break;
+    case 'row': if (state.sel !== i || isMulti()) { clearMulti(); state.sel = i; renderMain(); renderInspector(); } break;
     case 'view': state.view = t.dataset.v; renderMain(); break;
     case 'toggle': rows()[i].enabled = !rows()[i].enabled; changed(); break;
-    case 'add': if (state.layout) openPicker(-1); break;
-    case 'change': if (rows()[state.sel]) openPicker(state.sel); break;
-    case 'up': if (rows()[state.sel]) moveRow(state.sel, -1); break;
-    case 'down': if (rows()[state.sel]) moveRow(state.sel, 1); break;
-    case 'dup': if (rows()[state.sel]) { duplicateRow(state.sel); renderSidebar(); } break;
+    case 'add': if (state.layout) { clearMulti(); openPicker(-1); } break;
+    case 'change': if (rows()[state.sel] && !isMulti()) openPicker(state.sel); break;
+    case 'up': moveSel(-1); break;
+    case 'down': moveSel(1); break;
+    case 'dup': if (selIndexes().length) { duplicateSel(); renderSidebar(); } break;
+    case 'comment': if (state.layout) { clearMulti(); addComment(state.sel); } break;
+    case 'sel-enable': setSel('enabled', true); break;
+    case 'sel-disable': setSel('enabled', false); break;
+    case 'sel-one': clearMulti(); renderMain(); renderInspector(); break;
     case 'del': {
+      if (isMulti()) {
+        const n = selIndexes().length;
+        if (await dialog.ask(`${n} effects will be removed from the sheet.`, { title: `Delete ${n} effects?`, kind: 'warning', okLabel: 'Delete', cancelLabel: tx('cancel') })) {
+          deleteSel();
+          renderSidebar();
+        }
+        break;
+      }
       const r = rows()[state.sel];
       if (!r) break;
       const m = macroOf(r.macro_text);
@@ -1787,7 +2213,7 @@ async function perform(act, t = null, i = -1) {
     }
     case 'goto-error': {
       const e = state.analysis?.errors?.find((d) => d.row != null);
-      if (e) { state.sel = e.row; state.group = null; renderSidebar(); renderMain(); renderInspector(); }
+      if (e) { clearMulti(); state.sel = e.row; state.group = null; renderSidebar(); renderMain(); renderInspector(); }
       break;
     }
 
@@ -1820,6 +2246,7 @@ function bindRow(el) {
   if (!r) return;
   const key = el.dataset.bind;
   let v = el.value;
+  if (key === 'filter') v = v.trim();
   if (key === 'in_cnt' || key === 'loc_in_ch') v = Math.max(parseInt(v, 10) || 0, 0);
   else if (key === 'led_channel') v = v.trim() === '' ? null : Math.max(parseInt(v, 10) || 0, 0);
   else if (key === 'input_type') v = v || null;
@@ -1852,7 +2279,13 @@ function bindSetting(el) {
 
 document.addEventListener('input', (ev) => {
   const el = ev.target;
-  if (el.dataset.bind) bindRow(el);
+  // typing in one field of the layout is one undo step (#94)
+  if (el.dataset.bind || el.id === 'sheet-name') undo.nextMerge = `${state.sheet}:${state.sel}:${el.dataset.bind || el.id}`;
+  // the group is set when the field is left or Enter is pressed, so typing doesn't make a group per letter
+  // (a name picked from the list counts at once)
+  const picked = ev.inputType === 'insertReplacementText' || ev.inputType === undefined;
+  if (el.dataset.bind && (el.dataset.bind !== 'filter' || picked)) bindRow(el);
+  else if (el.id === 'sel-group' && picked) setSel('filter', el.value.trim());
   else if (el.dataset.set && el.type !== 'checkbox' && el.tagName !== 'SELECT') bindSetting(el);
   else if (el.id === 'query') {
     const [a, b] = [el.selectionStart, el.selectionEnd];
@@ -1879,6 +2312,8 @@ document.addEventListener('change', (ev) => {
   else if (el.dataset.pv) state.modal.values[el.dataset.pv] = el.value;
   else if (el.id === 'sheet-protocol') { sheet().protocol = el.value; render(); changed(); }
   else if (el.id === 'up-port') state.modal.port = el.value;
+  else if (el.id === 'sel-group') setSel('filter', el.value.trim());
+  else if (el.dataset.bind === 'filter') bindRow(el);
   else if (el.id === 'lang') {
     state.lang = el.value;
     try { localStorage.setItem('mll.lang', state.lang); } catch { /* storage unavailable */ }
@@ -1896,9 +2331,14 @@ const IS_MAC = /Mac/.test(navigator.platform);
 const SHORTCUTS = {
   KeyN: 'new', KeyO: 'open', KeyS: 'save', 'Shift+KeyS': 'saveas', KeyI: 'import', KeyE: 'export',
   Comma: 'settings', 'Shift+KeyN': 'add', KeyD: 'dup', 'Shift+KeyH': 'header', KeyU: 'upload',
+  KeyZ: 'undo', 'Shift+KeyZ': 'redo', KeyY: 'redo',
 };
 let lastAction = { id: '', at: 0, from: '' };
 function fromMenuOrKey(id, from) {
+  if (id.startsWith('example:')) {
+    if (!state.modal?.running) actOpenExample(Number(id.slice(8)));
+    return;
+  }
   if (id.startsWith('recent:')) {
     const r = recentList()[Number(id.slice(7))];
     if (r && !state.modal?.running) actOpenPath(r.path);
@@ -1911,9 +2351,43 @@ function fromMenuOrKey(id, from) {
   perform(id);
 }
 
+// Leaving the rename field keeps the new name; an empty name keeps the old one
+document.addEventListener('focusout', (ev) => {
+  undo.merge = null; // coming back to a field later is a new undo step (#94)
+  if (ev.target.id !== 'group-rename' || state.renaming == null) return;
+  const from = ev.target.dataset.g;
+  renameGroup(from, ev.target.value.trim() || from);
+});
+
 document.addEventListener('keydown', (ev) => {
+  if (ev.target.id === 'group-rename') {
+    if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); ev.target.value = ev.target.dataset.g; ev.target.blur(); }
+    return;
+  }
   if (ev.key === 'Escape' && state.modal && !state.modal.running) { closeModal(); return; }
   const mod = IS_MAC ? ev.metaKey : ev.ctrlKey;
+  // Ctrl/Cmd+A selects all effects shown, Esc goes back to one (#56); not in form fields
+  const inField = ev.target.closest?.('input, select, textarea, [contenteditable]');
+  if (state.layout && !state.modal && !inField && state.view === 'table') {
+    if (ev.key === 'Escape' && isMulti()) { ev.preventDefault(); perform('sel-one'); return; }
+    if ((ev.key === 'Delete' || ev.key === 'Backspace') && !mod && !ev.altKey && selIndexes().length) {
+      ev.preventDefault();
+      fromMenuOrKey('del', 'key');
+      return;
+    }
+    if (mod && !ev.altKey && !ev.shiftKey && ev.code === 'KeyA') {
+      ev.preventDefault();
+      const shown = shownIndexes();
+      if (shown.length) {
+        state.multi = new Set(shown.map((k) => rows()[k]));
+        if (!shown.includes(state.sel)) state.sel = shown[0];
+        if (state.multi.size <= 1) clearMulti();
+        renderMain(); renderInspector();
+      }
+      return;
+    }
+  }
   let id = null;
   if (mod && !ev.altKey) id = SHORTCUTS[(ev.shiftKey ? 'Shift+' : '') + ev.code];
   else if (ev.altKey && !mod && !ev.shiftKey && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) {
@@ -1938,10 +2412,25 @@ document.addEventListener('contextmenu', (ev) => {
     invoke('sheet_menu', { count: state.layout.sheets.length }).catch((e) => toast(errText(e), true));
     return;
   }
+  // A group gets its own menu (Rename, Remove)
+  const gb = ev.target.closest('.navitem[data-act="group"]');
+  if (gb && gb.dataset.g && !state.modal) {
+    state.ctxGroup = gb.dataset.g;
+    invoke('group_menu').catch((e) => toast(errText(e), true));
+    return;
+  }
   const row = ev.target.closest('.trow[data-act="row"]');
   if (!row || state.modal) return;
   const i = Number(row.dataset.i);
-  if (state.sel !== i) { state.sel = i; renderMain(); renderInspector(); }
+  if (isMulti() && state.multi.has(rows()[i])) {
+    // the menu acts on the whole selection: Move Up/Down are offered for the block from its first to its last row
+    // with gaps in the selection Move is off, as in the inspector
+    const idx = selIndexes();
+    const [index, count] = selIsBlock() ? [idx[0], rows().length - (idx[idx.length - 1] - idx[0])] : [0, 1];
+    invoke('effect_menu', { index, count, multi: true }).catch((e) => toast(errText(e), true));
+    return;
+  }
+  if (state.sel !== i || isMulti()) { clearMulti(); state.sel = i; renderMain(); renderInspector(); }
   invoke('effect_menu', { index: i, count: rows().length }).catch((e) => toast(errText(e), true));
 });
 
@@ -1977,6 +2466,7 @@ function addModuleParts() {
     indexCatalog(await invoke('get_catalog'));
     await loadTexts();
     try { MODULES = await invoke('get_modules'); } catch { MODULES = null; }
+    try { EXAMPLES = await invoke('list_examples'); } catch { EXAMPLES = []; }
     addModuleParts();
   } catch (e) {
     document.body.textContent = 'Could not load the macro catalog: ' + errText(e);

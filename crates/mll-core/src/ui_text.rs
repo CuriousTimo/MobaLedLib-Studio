@@ -51,8 +51,34 @@ pub const KEYS: &[(&str, &str)] = &[
 /// sheet (`vbCr`) become a line end.
 pub fn texts(catalog: &Catalog, lang: usize) -> BTreeMap<&'static str, String> {
     KEYS.iter()
-        .map(|&(id, de)| (id, catalog.languages.get(de, lang).replace("\r\n", "\n").replace('\r', "\n")))
+        .map(|&(id, de)| {
+            let t = catalog.languages.get(de, lang).replace("\r\n", "\n").replace('\r', "\n");
+            (id, join_split_words(&t))
+        })
         .collect()
+}
+
+/// The narrow column headers of the sheets split a word with "- " ("Start- val", "Verteiler- Nummer"),
+/// where Excel wraps the cell. On one line that reads as a stray space, so it is taken out: "Start-val".
+fn join_split_words(t: &str) -> String {
+    let mut out = String::with_capacity(t.len());
+    let mut chars = t.chars().peekable();
+    let mut prev = ' ';
+    while let Some(c) = chars.next() {
+        if c == '-' && prev.is_alphabetic() && chars.peek() == Some(&' ') {
+            let mut ahead = chars.clone();
+            ahead.next();
+            if ahead.peek().is_some_and(|n| n.is_alphabetic()) {
+                out.push('-');
+                chars.next();
+                prev = '-';
+                continue;
+            }
+        }
+        out.push(c);
+        prev = c;
+    }
+    out
 }
 
 #[cfg(test)]
@@ -79,9 +105,11 @@ mod tests {
         let c = Catalog::bundled();
         let en = texts(&c, crate::lang::ENGLISH);
         assert_eq!(en["address"], "Address or name");
-        assert_eq!(en["start_value"], "Start- val");
+        assert_eq!(en["start_value"], "Start-val");
+        assert_eq!(en["distributor"], "Distribution-number");
         assert_eq!(en["house_min_t"], "Minimum time until the next change:");
         let de = texts(&c, 0);
-        assert_eq!(de["distributor"], "Verteiler- Nummer");
+        assert_eq!(de["distributor"], "Verteiler-Nummer");
+        assert_eq!(join_split_words("a - b"), "a - b");
     }
 }

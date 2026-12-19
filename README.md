@@ -43,10 +43,12 @@ The behavior is ported from the VBA code and data sheets of:
 The effect catalog in [`data/catalog.json`](data/catalog.json) (285 effects, 169 parameter descriptions,
 3 platforms, texts in 7 languages) was extracted from that workbook's hidden sheets `Lib_Macros`,
 `Par_Description`, `Platform_Parameters` and `Languages` with `mll extract-catalog`.
+The extraction corrects a few spelling mistakes of the workbook (#38): see `correct` in
+[`crates/mll-cli/src/extract.rs`](crates/mll-cli/src/extract.rs).
 
 ## Features
 
-### Implemented in 0.1.0-beta.6
+### Implemented in 0.1.0-beta.7
 
 **Layouts and files**
 - Layouts saved as readable JSON (`*.json`), with a format id and version for future migrations
@@ -65,7 +67,9 @@ The effect catalog in [`data/catalog.json`](data/catalog.json) (285 effects, 169
 - Grouping by the "Filter" column, text filter
 - Inspector to edit description, address, input type, start value, group, distributor/plug and LED channel
 - Expert fields for the raw macro text, LEDs, InCnt and Loc InCh
-- Move, duplicate and delete rows
+- Move, duplicate and delete rows; select several rows to move, enable or delete them together
+- Undo and Redo for every change
+- Comment rows between the effects
 - Effect gallery with all 285 library effects, categories, search, descriptions in English, German,
   Dutch, French, Italian, Spanish or Danish (all but English and German are machine translations from the Excel tool)
 - Parameter forms generated from `Par_Description` (lists, `Cx` channel selection, defaults, value ranges, hints)

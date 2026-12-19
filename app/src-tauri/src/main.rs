@@ -102,6 +102,22 @@ fn open_layout_path(path: String) -> Result<Opened, String> {
     read_layout(Path::new(&path))
 }
 
+include!(concat!(env!("OUT_DIR"), "/examples.rs"));
+
+/// The names of the example layouts built into the app.
+#[tauri::command]
+fn list_examples() -> Vec<&'static str> {
+    EXAMPLES.iter().map(|(name, _)| *name).collect()
+}
+
+/// Open an example layout. It has no path, so saving asks for a new file and the example stays as it is.
+#[tauri::command]
+fn open_example(index: usize) -> Result<Opened, String> {
+    let (_, text) = EXAMPLES.get(index).ok_or("no such example")?;
+    let layout = Layout::from_json(text).map_err(|e| e.to_string())?;
+    Ok(Opened { layout, path: None, imported: false })
+}
+
 /// How the window starts, from the command line ("Open with", and for documentation
 /// screenshots): a layout or .MLL_pgf file to open, `--row N` to select row N (from 1) and
 /// `--view gallery|header|upload|settings|simulate` to open that view.
@@ -117,7 +133,11 @@ fn startup_options() -> StartupOptions {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     StartupOptions {
-        file: args.iter().find(|a| !a.starts_with('-') && (is_pgf(Path::new(a)) || a.ends_with(".json"))).cloned(),
+        // made absolute, so the recent list keeps a path that works from any folder
+        file: args
+            .iter()
+            .find(|a| !a.starts_with('-') && (is_pgf(Path::new(a)) || a.ends_with(".json")))
+            .map(|a| std::path::absolute(a).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| a.clone())),
         row: value("--row").and_then(|v| v.parse().ok()),
         view: value("--view"),
     }
@@ -308,6 +328,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("open", "Open…", Some("CmdOrCtrl+O"))?,
             // Filled by the frontend with set_recent_menu (#39)
             &Submenu::with_id(app, RECENT_MENU, "Open Recent", false)?,
+            &examples_menu(app)?,
             &sep()?,
             &item("save", "Save", Some("CmdOrCtrl+S"))?,
             &item("saveas", "Save As…", Some("CmdOrCtrl+Shift+S"))?,
@@ -326,8 +347,9 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         "Edit",
         true,
         &[
-            &PredefinedMenuItem::undo(app, None)?,
-            &PredefinedMenuItem::redo(app, None)?,
+            // our own items: they undo changes to the layout too, not only typing (#94)
+            &item("undo", "Undo", Some("CmdOrCtrl+Z"))?,
+            &item("redo", "Redo", Some("CmdOrCtrl+Shift+Z"))?,
             &sep()?,
             &PredefinedMenuItem::cut(app, None)?,
             &PredefinedMenuItem::copy(app, None)?,
@@ -343,6 +365,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("add", "Add Effect…", Some("CmdOrCtrl+Shift+N"))?,
             &item("change", "Change Effect…", None)?,
             &item("dup", "Duplicate", Some("CmdOrCtrl+D"))?,
+            &item("comment", "Add Comment", None)?,
             &sep()?,
             &item("up", "Move Up", Some("Alt+Up"))?,
             &item("down", "Move Down", Some("Alt+Down"))?,
@@ -449,6 +472,15 @@ fn set_recent_menu<R: Runtime>(app: AppHandle<R>, names: Vec<String>) -> Result<
     sub.set_enabled(!names.is_empty()).map_err(|e| e.to_string())
 }
 
+/// File › Open Example: the layouts of `examples/`; the items are "example:<index>".
+fn examples_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
+    let sub = Submenu::new(app, "Open Example", !EXAMPLES.is_empty())?;
+    for (i, (name, _)) in EXAMPLES.iter().enumerate() {
+        sub.append(&MenuItem::with_id(app, format!("example:{i}"), *name, true, None::<&str>)?)?;
+    }
+    Ok(sub)
+}
+
 fn find_submenu<R: Runtime>(items: &[tauri::menu::MenuItemKind<R>], id: &str) -> Option<Submenu<R>> {
     for item in items {
         if let tauri::menu::MenuItemKind::Submenu(sub) = item {
@@ -470,7 +502,10 @@ fn effect_menu<R: Runtime>(
     window: tauri::Window<R>,
     index: usize,
     count: usize,
+    multi: Option<bool>,
 ) -> Result<(), String> {
+    // With more than one effect selected (#56) the menu acts on the whole selection; Change Effect… works on one only
+    let multi = multi.unwrap_or(false);
     let menu = (|| {
         let item = |id: &str, text: &str, enabled: bool| MenuItem::with_id(&app, id, text, enabled, None::<&str>);
         let sep = || PredefinedMenuItem::separator(&app);
@@ -479,14 +514,16 @@ fn effect_menu<R: Runtime>(
             &[
                 // Adds below this row, like Add Effect… with the row selected (#57)
                 &item("ctx-add", "Add Effect…", true)?,
+                // Adds a comment line above this row (#58)
+                &item("ctx-comment", "Add Comment", true)?,
                 &sep()?,
-                &item("ctx-change", "Change Effect…", true)?,
+                &item("ctx-change", "Change Effect…", !multi)?,
                 &item("ctx-dup", "Duplicate", true)?,
                 &sep()?,
                 &item("ctx-up", "Move Up", index > 0)?,
                 &item("ctx-down", "Move Down", index + 1 < count)?,
                 &sep()?,
-                &item("ctx-del", "Delete Effect", true)?,
+                &item("ctx-del", if multi { "Delete Effects…" } else { "Delete Effect" }, true)?,
             ],
         )
     })()
@@ -504,6 +541,22 @@ fn sheet_menu<R: Runtime>(app: AppHandle<R>, window: tauri::Window<R>, count: us
                 &MenuItem::with_id(&app, "ctx-settings", "Layout Settings…", true, None::<&str>)?,
                 &PredefinedMenuItem::separator(&app)?,
                 &MenuItem::with_id(&app, "ctx-del-sheet", "Delete Sheet…", count > 1, None::<&str>)?,
+            ],
+        )
+    })()
+    .map_err(|e| e.to_string())?;
+    window.popup_menu(&menu).map_err(|e| e.to_string())
+}
+
+/// Right-click menu of a group in the sidebar: rename it, or take it off its effects (they stay).
+#[tauri::command]
+fn group_menu<R: Runtime>(app: AppHandle<R>, window: tauri::Window<R>) -> Result<(), String> {
+    let menu = (|| {
+        Menu::with_items(
+            &app,
+            &[
+                &MenuItem::with_id(&app, "ctx-rename-group", "Rename Group…", true, None::<&str>)?,
+                &MenuItem::with_id(&app, "ctx-ungroup", "Remove Group…", true, None::<&str>)?,
             ],
         )
     })()
@@ -573,7 +626,10 @@ fn main() {
             close_window,
             effect_menu,
             sheet_menu,
+            group_menu,
             set_recent_menu,
+            list_examples,
+            open_example,
             about_info,
         ])
         .run(tauri::generate_context!())

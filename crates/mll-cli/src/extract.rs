@@ -203,7 +203,95 @@ pub fn extract(xlsm: &Path, properties: &Path) -> Result<Catalog> {
 
     let languages = languages(&mut wb, xlsm)?;
 
-    Ok(Catalog { lib_version: lib_version(properties)?, macros, params, platforms, languages })
+    let mut catalog = Catalog { lib_version: lib_version(properties)?, macros, params, platforms, languages };
+    correct(&mut catalog);
+    Ok(catalog)
+}
+
+/// Effect titles that are wrong in the workbook (issue #38): (effect, language, Excel text, corrected text).
+/// A title is only replaced while it still reads as in Excel, so a fix upstream wins.
+const TITLE_FIXES: &[(&str, &str, &str, &str)] = &[
+    // "Leuchtfeuer" is the red night light on a wind turbine, not a lighthouse
+    ("Leuchtfeuer", "en", "Lighthouse", "Beacon"),
+    ("Leuchtfeuer", "nl", "Vuurtoren", "Baken"),
+    ("Leuchtfeuer", "fr", "Phare", "Balise lumineuse"),
+    ("Leuchtfeuer", "it", "Faro", "Luce di segnalazione"),
+    ("Leuchtfeuer", "es", "Faro", "Baliza luminosa"),
+    ("Leuchtfeuer", "da", "Fyrtårn", "Signallys"),
+    // "as above" points at COMMANDS_DEBUG, which Studio's effect list doesn't show above it
+    (
+        "DEBUG_SOUND_CHANNEL",
+        "en",
+        "as above plus serial sound modules",
+        "Show interface telegrams and sound module messages",
+    ),
+    (
+        "DEBUG_SOUND_CHANNEL",
+        "de",
+        "wie oben plus serielle Soundmodule",
+        "Interface-Telegramme und Soundmodul-Meldungen anzeigen",
+    ),
+    (
+        "DEBUG_SOUND_CHANNEL",
+        "nl",
+        "zoals hierboven plus seriële geluidsmodules",
+        "Toon interface-telegrammen en meldingen van geluidsmodules",
+    ),
+    (
+        "DEBUG_SOUND_CHANNEL",
+        "fr",
+        "comme ci-dessus plus modules de sons en série",
+        "Afficher les télégrammes d'interface et les messages des modules de sons",
+    ),
+    (
+        "DEBUG_SOUND_CHANNEL",
+        "it",
+        "come sopra più moduli sonori seriali",
+        "Mostra telegrammi d'interfaccia e messaggi dei moduli sonori",
+    ),
+    (
+        "DEBUG_SOUND_CHANNEL",
+        "es",
+        "como arriba más módulos de sonido en serie",
+        "Mostrar telegramas de interfaz y mensajes de módulos de sonido",
+    ),
+    (
+        "DEBUG_SOUND_CHANNEL",
+        "da",
+        "som ovenfor plus serielle lydmoduler",
+        "Vis interface-telegrammer og meddelelser fra lydmoduler",
+    ),
+];
+
+/// Spelling corrections to the workbook texts (issue #38). These are the known differences from Excel:
+/// - the effect titles in `TITLE_FIXES`;
+/// - parameter defaults in `Sek` use `Sec`. MobaLedLib.h defines `Sek` as `Sec`, so the Arduino gets
+///   the same value, but the header text of a new line differs from what Excel writes;
+/// - English parameter labels start with a capital letter ("break time" -> "Break time").
+fn correct(catalog: &mut Catalog) {
+    for &(name, lang, excel, fixed) in TITLE_FIXES {
+        if let Some(t) = catalog.macros.iter_mut().filter(|m| m.name == name).find_map(|m| m.text.get_mut(lang)) {
+            if t.title == excel {
+                t.title = fixed.to_string();
+            }
+        }
+    }
+    for p in &mut catalog.params {
+        if let Some(value) = p.default.strip_suffix(" Sek") {
+            p.default = format!("{value} Sec");
+        }
+        if let Some(en) = p.text.get_mut("en") {
+            en.label = capitalize(&en.label);
+        }
+    }
+}
+
+fn capitalize(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
 }
 
 /// A cell text as Excel holds it in memory. calamine returns the raw XML text: the XML parser of Excel
@@ -279,7 +367,14 @@ fn languages(wb: &mut calamine::Sheets<std::io::BufReader<std::fs::File>>, xlsm:
 
 #[cfg(test)]
 mod tests {
-    use super::{cell_ref, clean_text, excel_text};
+    use super::{capitalize, cell_ref, clean_text, excel_text};
+
+    #[test]
+    fn capitalizes_first_letter() {
+        assert_eq!(capitalize("break time"), "Break time");
+        assert_eq!(capitalize("Speed"), "Speed");
+        assert_eq!(capitalize(""), "");
+    }
 
     #[test]
     fn cell_text_as_excel_holds_it() {
