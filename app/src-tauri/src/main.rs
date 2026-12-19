@@ -347,8 +347,9 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         "Edit",
         true,
         &[
-            &PredefinedMenuItem::undo(app, None)?,
-            &PredefinedMenuItem::redo(app, None)?,
+            // our own items: they undo changes to the layout too, not only typing (#94)
+            &item("undo", "Undo", Some("CmdOrCtrl+Z"))?,
+            &item("redo", "Redo", Some("CmdOrCtrl+Shift+Z"))?,
             &sep()?,
             &PredefinedMenuItem::cut(app, None)?,
             &PredefinedMenuItem::copy(app, None)?,

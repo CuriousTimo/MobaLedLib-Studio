@@ -221,7 +221,98 @@ function updateRecentMenu() {
   invoke('set_recent_menu', { names }).catch(() => { /* no menu */ });
 }
 
-function setDirty(d = true) {
+// ---------------------------------------------------------------- undo / redo (#94)
+
+/** The layout as it was after each change, newest last; `undoNow` is the layout as it is now. Typing in one
+ *  field is one step: the input handler names the field in `undoMerge`, and a change to the same field
+ *  replaces the newest step's "now" instead of adding a step. */
+const UNDO_MAX = 100;
+const undo = { back: [], fwd: [], now: null, merge: null, nextMerge: null, saved: null };
+
+function undoSnap() {
+  return { json: JSON.stringify(state.layout), sheet: state.sheet, sel: state.sel };
+}
+
+function resetUndo() {
+  undo.back = []; undo.fwd = []; undo.merge = null; undo.nextMerge = null;
+  undo.now = state.layout ? undoSnap() : null;
+}
+
+/** Called after every change (from setDirty). */
+function recordUndo() {
+  const merge = undo.nextMerge;
+  undo.nextMerge = null;
+  if (!state.layout || !undo.now) return;
+  const snap = undoSnap();
+  if (snap.json === undo.now.json) return;
+  if (!(merge && merge === undo.merge)) {
+    undo.back.push(undo.now);
+    if (undo.back.length > UNDO_MAX) undo.back.shift();
+  }
+  undo.merge = merge;
+  undo.fwd = [];
+  undo.now = snap;
+}
+
+function undoStep(from, to) {
+  const target = from.pop();
+  if (!target || !state.layout) return;
+  to.push(undo.now);
+  // the selection goes to where the change was: the newer of the two snapshots knows it
+  const at = to === undo.fwd ? undo.now : target;
+  state.layout = JSON.parse(target.json);
+  undo.now = target;
+  undo.merge = null;
+  state.sheet = Math.min(at.sheet, state.layout.sheets.length - 1);
+  state.sel = Math.min(at.sel, rows().length - 1);
+  clearMulti();
+  state.groupSel.clear();
+  if (state.group !== null && !rows().some((r) => r.filter.trim() === state.group)) state.group = null;
+  if (state.modal) closeModal();
+  const dirty = target.json !== undo.saved;
+  state.dirty = dirty;
+  render();
+  setDirty(dirty, false);
+  analyze();
+}
+
+/** A text field that isn't part of the layout (search, dialogs) keeps its own undo. */
+function ownUndoField(el = document.activeElement) {
+  if (!el?.matches?.('input, textarea') || el.type === 'checkbox') return false;
+  return !(el.dataset.bind || el.dataset.set || el.id === 'sel-group' || el.id === 'sheet-name' || el.id === 'group-rename');
+}
+
+// Such a field keeps its own short history: the menu's Undo is ours, so the browser's own is not reached.
+// Typing within a second is one step. Kept by the field's id, as some fields are drawn anew on each key.
+const fieldHist = new Map();
+const fieldKey = (el) => el.id || el.dataset.pv || el.dataset.room || el.name || '';
+
+document.addEventListener('beforeinput', (ev) => {
+  const el = ev.target;
+  if (!ownUndoField(el)) return;
+  const k = fieldKey(el);
+  if (!fieldHist.has(k)) fieldHist.set(k, { back: [], fwd: [], at: 0 });
+  const h = fieldHist.get(k);
+  const now = Date.now();
+  if (now - h.at > 1000) h.back.push(el.value);
+  h.at = now;
+  h.fwd = [];
+});
+
+function fieldUndo(el, back) {
+  const h = fieldHist.get(fieldKey(el));
+  const from = back ? h?.back : h?.fwd;
+  if (!from?.length) return;
+  (back ? h.fwd : h.back).push(el.value);
+  el.value = from.pop();
+  h.at = 0;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function setDirty(d = true, record = true) {
+  if (d && record) recordUndo();
+  // the layout as saved, so undoing back to it shows no unsaved changes
+  if (!d) undo.saved = state.layout ? JSON.stringify(state.layout) : null;
   state.dirty = d;
   document.title = state.layout ? `${state.layout.name}${d ? ' •' : ''} — MobaLedLib Studio` : 'MobaLedLib Studio';
   const chip = $('#dirty-chip');
@@ -265,7 +356,8 @@ function loadLayout(layout, path, imported = false) {
   state.groupSel.clear();
   state.query = '';
   state.analysis = null;
-  setDirty(imported);
+  setDirty(imported, false);
+  resetUndo();
   if (path) addRecent(path, layout.name);
   render();
   analyze();
@@ -291,6 +383,7 @@ async function actNew() {
   state.layout = null;
   state.path = null;
   setDirty(false);
+  resetUndo();
   render();
 }
 
@@ -563,7 +656,7 @@ function render() {
     renderStatus();
   }
   renderModal();
-  setDirty(state.dirty);
+  setDirty(state.dirty, false);
 }
 
 function renderTopbar() {
@@ -2029,6 +2122,12 @@ async function perform(act, t = null, i = -1) {
       changed();
       break;
     }
+    case 'undo': case 'redo':
+      // in a search or dialog field the keys undo the typing there
+      if (ownUndoField()) { fieldUndo(document.activeElement, act === 'undo'); break; }
+      if (state.modal) break;
+      if (act === 'undo') undoStep(undo.back, undo.fwd); else undoStep(undo.fwd, undo.back);
+      break;
     case 'rename-group': {
       if (state.ctxGroup == null) break;
       state.renaming = state.ctxGroup;
@@ -2156,6 +2255,8 @@ function bindSetting(el) {
 
 document.addEventListener('input', (ev) => {
   const el = ev.target;
+  // typing in one field of the layout is one undo step (#94)
+  if (el.dataset.bind || el.id === 'sheet-name') undo.nextMerge = `${state.sheet}:${state.sel}:${el.dataset.bind || el.id}`;
   // the group is set when the field is left or Enter is pressed, so typing doesn't make a group per letter
   // (a name picked from the list counts at once)
   const picked = ev.inputType === 'insertReplacementText' || ev.inputType === undefined;
@@ -2206,6 +2307,7 @@ const IS_MAC = /Mac/.test(navigator.platform);
 const SHORTCUTS = {
   KeyN: 'new', KeyO: 'open', KeyS: 'save', 'Shift+KeyS': 'saveas', KeyI: 'import', KeyE: 'export',
   Comma: 'settings', 'Shift+KeyN': 'add', KeyD: 'dup', 'Shift+KeyH': 'header', KeyU: 'upload',
+  KeyZ: 'undo', 'Shift+KeyZ': 'redo', KeyY: 'redo',
 };
 let lastAction = { id: '', at: 0, from: '' };
 function fromMenuOrKey(id, from) {
@@ -2227,6 +2329,7 @@ function fromMenuOrKey(id, from) {
 
 // Leaving the rename field keeps the new name; an empty name keeps the old one
 document.addEventListener('focusout', (ev) => {
+  undo.merge = null; // coming back to a field later is a new undo step (#94)
   if (ev.target.id !== 'group-rename' || state.renaming == null) return;
   const from = ev.target.dataset.g;
   renameGroup(from, ev.target.value.trim() || from);
