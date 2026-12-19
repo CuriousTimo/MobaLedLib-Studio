@@ -114,3 +114,28 @@ fn logic_takes_the_expression() {
     let f = c.fill(def, &values(&[("DstVar", "Out")]), &["#InCh OR #InCh+1 AND NOT B".into()]).unwrap();
     assert_eq!(f.in_cnt, 2);
 }
+
+/// Every unit in a parameter default ("5 Sec", "1 Min", "300 ms") is a macro of MobaLedLib.h, so a
+/// default written into the header compiles. The catalog spells `Sek` as `Sec` (#38).
+#[test]
+fn default_units_are_library_macros() {
+    let header =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../mll-sim/vendor/MobaLedLib/src/MobaLedLib.h"))
+            .expect("MobaLedLib.h (git submodule crates/mll-sim/vendor/MobaLedLib)");
+    let mut units = 0;
+    for p in &Catalog::bundled().params {
+        let Some((number, unit)) = p.default.split_once(' ') else { continue };
+        if number.parse::<f64>().is_err() || !unit.chars().all(|c| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        let defined = |l: &str| {
+            l.strip_prefix("#define ")
+                .and_then(|r| r.strip_prefix(unit))
+                .is_some_and(|r| r.is_empty() || r.starts_with(char::is_whitespace))
+        };
+        assert!(header.lines().any(defined), "{}: unit of '{}' not defined", p.name, p.default);
+        assert_ne!(unit, "Sek", "{}: '{}' should use Sec", p.name, p.default);
+        units += 1;
+    }
+    assert!(units > 20);
+}
