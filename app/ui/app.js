@@ -206,7 +206,17 @@ function recentPath(path) {
 
 /** File › Open Recent shows the same list as the start screen (#39). */
 function updateRecentMenu() {
-  invoke('set_recent_menu', { names: recentList().map((r) => r.name || r.path) }).catch(() => { /* no menu */ });
+  // Layouts with the same name get their folder added, else the menu shows the same line twice
+  const list = recentList();
+  const base = list.map((r) => r.name || r.path);
+  const names = list.map((r, k) => {
+    if (base.filter((b) => b === base[k]).length < 2) return base[k];
+    const parts = r.path.split(/[\\/]/);
+    const file = parts[parts.length - 1];
+    const same = list.filter((x) => (x.name || x.path) === base[k] && x.path.split(/[\\/]/).pop() === file).length;
+    return `${base[k]} — ${same > 1 && parts.length > 1 ? parts[parts.length - 2] + '/' : ''}${file}`;
+  });
+  invoke('set_recent_menu', { names }).catch(() => { /* no menu */ });
 }
 
 function setDirty(d = true) {
@@ -1019,13 +1029,15 @@ function busmapHtml() {
     const o = owner.get(n);
     if (!o) { cells += `<div title="#${n} free"></div>`; continue; }
     const shownRow = rowVisible(rows()[o.i]);
-    const sel = o.rows.includes(state.sel);
+    // with more than one row selected, every LED of the selection is marked (#56)
+    const own = o.rows.includes(state.sel);
+    const sel = own || (isMulti() && o.rows.some((k) => state.multi.has(rows()[k])));
     const cls = (o.kind === 'servo' ? 'servo' : o.kind === 'sound' ? 'sound' : 'led') + (sel ? ' sel' : '') + (shownRow ? '' : ' dim');
     const g = o.kind === 'servo' ? 'S' : o.kind === 'sound' ? '♪' : '';
     const title = `#${n} — ${o.names.join(', ')}`;
     // a click selects the cell's first row, or keeps the selection when it is already one of its rows
     cells += shownRow
-      ? `<div class="${cls}" title="${esc(title)}" data-act="row" data-i="${sel ? state.sel : o.i}">${g}</div>`
+      ? `<div class="${cls}" title="${esc(title)}" data-act="row" data-i="${own ? state.sel : o.i}">${g}</div>`
       : `<div class="${cls}" title="${esc(title)}">${g}</div>`;
   }
   return `
@@ -2181,6 +2193,11 @@ document.addEventListener('keydown', (ev) => {
   const inField = ev.target.closest?.('input, select, textarea, [contenteditable]');
   if (state.layout && !state.modal && !inField && state.view === 'table') {
     if (ev.key === 'Escape' && isMulti()) { ev.preventDefault(); perform('sel-one'); return; }
+    if ((ev.key === 'Delete' || ev.key === 'Backspace') && !mod && !ev.altKey && selIndexes().length) {
+      ev.preventDefault();
+      fromMenuOrKey('del', 'key');
+      return;
+    }
     if (mod && !ev.altKey && !ev.shiftKey && ev.code === 'KeyA') {
       ev.preventDefault();
       const shown = shownIndexes();
@@ -2222,8 +2239,10 @@ document.addEventListener('contextmenu', (ev) => {
   const i = Number(row.dataset.i);
   if (isMulti() && state.multi.has(rows()[i])) {
     // the menu acts on the whole selection: Move Up/Down are offered for the block from its first to its last row
+    // with gaps in the selection Move is off, as in the inspector
     const idx = selIndexes();
-    invoke('effect_menu', { index: idx[0], count: rows().length - (idx[idx.length - 1] - idx[0]) }).catch((e) => toast(errText(e), true));
+    const [index, count] = selIsBlock() ? [idx[0], rows().length - (idx[idx.length - 1] - idx[0])] : [0, 1];
+    invoke('effect_menu', { index, count, multi: true }).catch((e) => toast(errText(e), true));
     return;
   }
   if (state.sel !== i || isMulti()) { clearMulti(); state.sel = i; renderMain(); renderInspector(); }

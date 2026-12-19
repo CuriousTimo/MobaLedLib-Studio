@@ -133,7 +133,11 @@ fn startup_options() -> StartupOptions {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     StartupOptions {
-        file: args.iter().find(|a| !a.starts_with('-') && (is_pgf(Path::new(a)) || a.ends_with(".json"))).cloned(),
+        // made absolute, so the recent list keeps a path that works from any folder
+        file: args
+            .iter()
+            .find(|a| !a.starts_with('-') && (is_pgf(Path::new(a)) || a.ends_with(".json")))
+            .map(|a| std::path::absolute(a).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| a.clone())),
         row: value("--row").and_then(|v| v.parse().ok()),
         view: value("--view"),
     }
@@ -497,7 +501,10 @@ fn effect_menu<R: Runtime>(
     window: tauri::Window<R>,
     index: usize,
     count: usize,
+    multi: Option<bool>,
 ) -> Result<(), String> {
+    // With more than one effect selected (#56) the menu acts on the whole selection; Change Effect… works on one only
+    let multi = multi.unwrap_or(false);
     let menu = (|| {
         let item = |id: &str, text: &str, enabled: bool| MenuItem::with_id(&app, id, text, enabled, None::<&str>);
         let sep = || PredefinedMenuItem::separator(&app);
@@ -509,13 +516,13 @@ fn effect_menu<R: Runtime>(
                 // Adds a comment line above this row (#58)
                 &item("ctx-comment", "Add Comment", true)?,
                 &sep()?,
-                &item("ctx-change", "Change Effect…", true)?,
+                &item("ctx-change", "Change Effect…", !multi)?,
                 &item("ctx-dup", "Duplicate", true)?,
                 &sep()?,
                 &item("ctx-up", "Move Up", index > 0)?,
                 &item("ctx-down", "Move Down", index + 1 < count)?,
                 &sep()?,
-                &item("ctx-del", "Delete Effect", true)?,
+                &item("ctx-del", if multi { "Delete Effects…" } else { "Delete Effect" }, true)?,
             ],
         )
     })()
