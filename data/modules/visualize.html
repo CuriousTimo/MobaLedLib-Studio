@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Parts visualizer</title>
+  <!--
+    Visualise the module drawings (discussion #37).
+    - Load the parts.svg.
+    - Show all symbols as a ledgend.
+    - Load each SVG module.
+    - Show each SVG module in a table.
+    - Handle events to test if each module is setup correctly.
+  -->
+
+  <!-- Document styles. -->
+  <style>
+    /* Style the page and table. */
+    body { background-color: #0E1014; font-family: sans-serif; margin: 2rem; }
+    table { border-collapse: collapse; }
+    caption { color: #9BA4AF; caption-side: top; text-align: left; font-weight: bold; margin-bottom: .5rem; }
+    td { border: 1px solid #9BA4AF; padding: 1rem; text-align: center; }
+    td svg { display: block; margin: 0 auto .5rem; }
+
+    /* The holder for the loaded symbols must not take up space. */
+    #parts-holder { position: absolute; width: 0; height: 0; overflow: hidden; }
+  </style>
+
+  <script>
+    <!-- Handle the click event on 'Jumpers' and 'DIP'. -->
+    const SWITCHES = new Set([
+      '#mod_dip_h', '#mod_dip_v',
+      '#mod_jumper_h', '#mod_jumper_v'
+    ]);
+
+    <!-- Switches without a state class start open. -->
+    function initSwitches(root = document) {
+      root.querySelectorAll('use').forEach(use => {
+        if (!isSwitch(use)) return;
+        if (!use.classList.contains('mod_open') && !use.classList.contains('mod_closed')) {
+          use.classList.add('mod_open');
+        }
+      });
+    }
+
+    <!-- Is the <use> a 'Jumpers' or 'DIP'? -->
+    function isSwitch(use) {
+      const href = use.getAttribute('href') || use.getAttribute('xlink:href');
+      return SWITCHES.has(href);
+    }
+    
+    <!-- Dim everything in a module that the signal doesn't pass through. -->
+    function updateModule(svg) {
+      <!-- First skipped LED, or Infinity if all jumpers are open. -->
+      const cut = Math.min(...[...svg.querySelectorAll('[data-switch]')]
+        .filter(g => g.querySelector('use.mod_closed'))
+        .map(g => Number(g.dataset.switch.replace('skip', ''))));
+
+      <!-- LEDs and their wiring: off from the cut onwards. -->
+      svg.querySelectorAll('[data-route]').forEach(el => {
+        el.classList.toggle('disabled', Number(el.dataset.route) >= cut);
+      });
+      <!-- Bypass wiring: on only for the listed cuts. -->
+      svg.querySelectorAll('[data-bypass]').forEach(el => {
+        el.classList.toggle('disabled', !el.dataset.bypass.split(' ').includes(String(cut)));
+      });
+      <!-- Jumpers behind the cut have no effect. -->
+      svg.querySelectorAll('[data-switch]').forEach(g => {
+        g.classList.toggle('disabled', Number(g.dataset.switch.replace('skip', '')) > cut);
+      });
+    }
+
+    document.addEventListener('click', e => {
+      <!-- Clicks inside a symbol instance are retargeted to the <use> element. -->
+      const use = e.target.closest('use');
+      if (!use || !isSwitch(use)) return;
+
+      <!-- Update the module state. -->
+      const wasClosed = use.classList.contains('mod_closed');
+      use.classList.toggle('mod_closed', !wasClosed);
+      use.classList.toggle('mod_open', wasClosed);
+      updateModule(use.closest('svg'));
+
+      <!-- Change the tooltip text to match the new state. -->
+      const title = use.querySelector(':scope > title');
+      if (title) {
+        const closed = use.classList.contains('mod_closed');
+        title.textContent = title.textContent.replace(
+          /\b(enable|disable)\b/,
+          closed ? 'enable' : 'disable'
+        );
+      }
+    });
+  </script>
+</head>
+
+<!-- Add the main module class, to apply the styles. -->
+<body class="mod">
+
+  <!-- The holder for the loaded symbols. -->
+  <div id="parts-holder" aria-hidden="true"></div>
+
+  <!-- Table with the SVG modules. -->
+  <table>
+    <caption>SVG modules</caption>
+    <tr>
+      <td rowspan="2">
+        <!-- Ledgend of the used symbols. -->
+        <svg viewBox="0 0 260 250" width="390" height="375" aria-hidden="true">
+          <title>Parts ledgend &amp; example usage</title>
+          <g class="mod">
+            <!-- Sample module with name label. -->
+            <rect x="0.5" y="0.5" width="259" height="249" class="mod_board"/>
+            <rect x="5" y="5" width="249" height="10" class="mod_name_box"/>
+            <circle cx="10" cy="10" class="mod_name_dot"/>
+            <text x="18" y="11.7" class="mod_name_label">Parts ledgend &amp; example usage</text>
+
+            <!-- Bus. -->
+            <use href="#mod_bus_arrow_l" x="7" y="22"><title>Bus going left</title></use>
+            <g><polyline points="7,45 20,45 20,58 30,58" class="mod_bus"/><title>Bus local connections</title></g>
+            <use href="#mod_bus_arrow_r" x="7" y="70"><title>Bus going right</title></use>
+            <!-- Bus. x + 50 -->
+            <use href="#mod_bus_header_v" x="50" y="20"><title>Bus box header vertical</title></use>
+            <use href="#mod_bus_header_h" x="50" y="65"><title>Bus box header horizontal</title></use>
+            <!-- Bus. x + 100 -->
+            <use href="#mod_bus_pads_v" x="100" y="22"><title>Bus with pads vertical</title></use>
+            <use href="#mod_bus_pads_h" x="100" y="67"><title>Bus with pads horizontal</title></use>
+            <!-- Bus. x + 150 -->
+            <use href="#mod_bus_jumper_v" x="150" y="24" class="mod_jumper_red"><title>Bus jumper vertical red</title></use>
+            <use href="#mod_bus_jumper_h" x="150" y="67" class="mod_jumper_red"><title>Bus jumper horizontal red</title></use>
+            <!-- Bus. x + 200 -->
+            <use href="#mod_bus_jumper_v" x="175" y="24" class="mod_jumper_green"><title>Bus jumper vertical green</title></use>
+            <use href="#mod_bus_jumper_h" x="175" y="67" class="mod_jumper_green"><title>Bus jumper horizontal green</title></use>
+            <!-- Bus. x + 250 -->
+            <use href="#mod_bus_jumper_v" x="200" y="24" class="mod_jumper_blue"><title>Bus jumper vertical blue</title></use>
+            <use href="#mod_bus_jumper_h" x="200" y="67" class="mod_jumper_blue"><title>Bus jumper horizontal blue</title></use>
+            <!-- Bus. x + 300 -->
+            <use href="#mod_bus_jumper_v" x="225" y="24" class="mod_jumper_yellow"><title>Bus jumper vertical yellow</title></use>
+            <use href="#mod_bus_jumper_h" x="225" y="67" class="mod_jumper_yellow"><title>Bus jumper horizontal yellow</title></use>
+
+            <!-- Separator. -->
+            <polyline points="5,95 324,95" class="mod_bus"/>
+
+            <!-- WS*. -->
+            <use href="#mod_ws2811_down" x="5" y="100"><title>WS2811 down</title></use>
+            <use href="#mod_ws2811_up" x="50" y="100"><title>WS2811 up</title></use>
+            <use href="#mod_ws2812" x="100" y="103" class="mod_rgb"><title>Heartbeat LED</title></use>
+
+            <!-- Separator. -->
+            <polyline points="5,130 324,130" class="mod_bus"/>
+
+            <!-- DIP. -->
+            <use href="#mod_dip_v" x="5" y="140" class="mod_open"><title>DIP off vertical</title></use>
+            <use href="#mod_dip_v" x="50" y="140" class="mod_closed"><title>DIP on vertical</title></use>
+            <use href="#mod_dip_h" x="100" y="140" class="mod_open"><title>DIP off horizontal</title></use>
+            <use href="#mod_dip_h" x="150" y="140" class="mod_closed"><title>DIP on horizontal</title></use>
+            <!-- Jumper. -->
+            <use href="#mod_jumper_v" x="5" y="165" class="mod_open"><title>Solder jumper open vertical</title></use>
+            <use href="#mod_jumper_v" x="50" y="165" class="mod_closed"><title>Solder jumper closed vertical</title></use>
+            <use href="#mod_jumper_h" x="100" y="165" class="mod_open"><title>Solder jumper open horizontal</title></use>
+            <use href="#mod_jumper_h" x="150" y="165" class="mod_closed"><title>Solder jumper closed horizontal</title></use>
+
+            <!-- Separator. -->
+            <polyline points="5,195 324,195" class="mod_bus"/>
+
+            <!-- Buttons. -->
+            <use href="#mod_button_101" x="5" y="205" class="mod_button_yellow"><title>MLL101/105/106 &amp; PICO buttons</title></use>
+            <use href="#mod_button_101" x="26" y="205" class="mod_button_white"><title>MLL101/105/106 &amp; PICO buttons</title></use>
+            <use href="#mod_button_101" x="47" y="205" class="mod_button_blue"><title>MLL101/105/106 &amp; PICO buttons</title></use>
+            <use href="#mod_button_102" x="100" y="205"><title>MLL102 button</title></use>
+          </g>
+        </svg>
+      </td>
+      <td data-svg="ws2811.svg"></td>
+      <td data-svg="ws2812.svg"></td>
+    </tr>
+    <tr>
+      <td colspan="2" data-svg="mll295.svg"></td>
+    </tr>
+    <tr>
+      <td colspan="2" data-svg="mll503.svg"></td>
+      <td data-svg="mll101.svg"></td>
+    </tr>
+    <tr>
+      <td colspan="2" data-svg="mll201.svg"></td>
+      <td data-svg="mll504.svg"></td>
+    </tr>
+  </table>
+
+  <!-- Load the parts.svg. -->
+  <script>
+    async function loadText(url) {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(url + ': HTTP ' + r.status);
+      return r.text();
+    }
+
+    <!-- Initialize the page. -->
+    async function init() {
+      <!-- 1. parts.svg once: its symbols and <style> become part of this document. -->
+      const doc = new DOMParser().parseFromString(await loadText('parts.svg'), 'image/svg+xml');
+      document.getElementById('parts-holder')
+        .appendChild(document.importNode(doc.documentElement, true));
+
+      <!-- 2. One SVG per cell, inlined so page CSS and events apply. -->
+      await Promise.all([...document.querySelectorAll('td[data-svg]')].map(async td => {
+        td.innerHTML = await loadText(td.dataset.svg);
+      }));
+
+      <!-- 3. Set the module defaults. -->
+      initSwitches();
+      document.querySelectorAll('td[data-svg] > svg').forEach(updateModule);
+    }
+    init().catch(console.error);
+  </script>
+</body>
+</html>

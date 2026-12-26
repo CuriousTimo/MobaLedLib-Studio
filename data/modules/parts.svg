@@ -1,22 +1,250 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 0 0" width="0" height="0">
   <!--
     Shared parts of the module drawings (discussion #37).
     Studio puts this file into the page once; a module drawing uses a part with
-    a use element whose href is "#mod_bus_arrow".
+    a use element whose href is "#mod_*".
+
     Rules (checked by crates/mll-core/tests/module_library.rs):
     - every part is a symbol element whose id comes first and starts with "mod_";
     - no ports here: a port stays a "port" group in the module's own file.
-    First parts: Jeroen's proposal in #37.
+
+    Guidelines for the symbols:
+    - as small as possible.
+    - use color variables and CSS styles for uniform layout.
+    - no tooltips.
+    - a transparent box is needed when there is empty space between elements (for hovering).
   -->
+  <style>
+    .mod {
+      <!-- Module colors. -->
+      --board_fill: #1F4C8A;
+      --board_stroke: #3667AC;
+      --name_fill: #3667AC;
+      --name_stroke: #3667AC;
+      --dot_fill: #F5C76A;
+      --label: #EEF2F7;
+
+      <!-- Symbol colors. -->
+      --bus_arrow: #D9B44A;
+      --bus_hdr_fill: #16191F;
+      --bus_hdr_stroke: #0E1014;
+      --bus: #9BA4AF;
+      --ws_box: #14171C;
+      --ws_fill: #E9ECEF;
+      --ws_stroke: #AEB4BC;
+      --ws_red: #E5484D;
+      --ws_green: #30A46C;
+      --ws_blue: #3E63DD;
+      --switch: #9BA4AF;
+      --switch_bg: #3A3F47;
+      --jumper: #D9B44A;
+      --dip: #EEF2F7;
+      --dip_bg: #14171C;
+      --button_yellow: #F5C76A;
+      --button_white: #E9ECEF;
+      --button_blue: #3E63DD;
+      --button_metal: #9BA4AF;
+      --button_black: #0E1014;
+      --jumper_red: #E5484D;
+      --jumper_green: #30A46C;
+      --jumper_blue: #3E63DD;
+      --jumper_yellow: #F5C76A;
+
+      <!-- Action colors. -->
+      --hover: #E7E9EC;
+    }
+
+    <!-- Styles. -->
+    .mod_board { rx: 5; fill: var(--board_fill); stroke: var(--board_stroke); }
+    .mod_name_box { rx: 5; fill: var(--name_fill); stroke: var(--name_stroke); }
+    .mod_name_dot { r: 3; fill: var(--dot_fill); }
+    .mod_name_label { font-size: 6.5px; fill: var(--label); font-weight: 700; font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; }
+    .mod_label { font-size: 8px; fill: var(--label); font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; }
+    .mod_arrow { --a_fill: var(--bus_arrow); --a_stroke: var(--bus_arrow); }
+    .mod_bus { fill: none; stroke: var(--bus); stroke-width: 1; stroke-dasharray: 3 2 }
+    .mod_switch { --s_stroke: var(--switch); }
+    .mod_rgb { --ws_c: rgb(var(--r, 0), var(--g, 0), var(--b, 0)); --ws_lvl: calc(max(var(--r, 0), var(--g, 0), var(--b, 0)) / 255); }
+    .mod_button_yellow { --b_color: var(--button_yellow); --b_shade: color-mix(in srgb, var(--button_yellow), black 10%); }
+    .mod_button_white { --b_color: var(--button_white); --b_shade: color-mix(in srgb, var(--button_white), black 10%); }
+    .mod_button_blue { --b_color: var(--button_blue); --b_shade: color-mix(in srgb, var(--button_blue), black 10%); }
+    .mod_jumper_red { --j_color: var(--jumper_red); --j_shade: color-mix(in srgb, var(--jumper_red), black 10%); }
+    .mod_jumper_green { --j_color: var(--jumper_green); --j_shade: color-mix(in srgb, var(--jumper_green), black 10%); }
+    .mod_jumper_blue { --j_color: var(--jumper_blue); --j_shade: color-mix(in srgb, var(--jumper_blue), black 10%); }
+    .mod_jumper_yellow { --j_color: var(--jumper_yellow); --j_shade: color-mix(in srgb, var(--jumper_yellow), black 10%); }
+
+    <!-- Actions. -->
+    .mod text { cursor: default; user-select: none; }
+    .mod_arrow:hover, .mod_arrow.hover { --a_fill: var(--bus_arrow); --a_stroke: var(--hover); cursor: pointer; }
+    .mod_switch:hover, .mod_switch.hover { --s_stroke: var(--hover); cursor: pointer; }
+    .mod .disabled { opacity: 0.35; }
+    .mod_open { --switch_open: 1; --switch_closed: 0; }
+    .mod_closed { --switch_open: 0; --switch_closed: 1; }
+  </style>
+
   <defs>
-    <symbol id="mod_bus_arrow" viewBox="0 0 16 11" width="16" height="11">
-      <polygon points="0,5.5 8,0 8,3 15,3 15,8 8,8 8,11" fill="#D9B44A" stroke="#D9B44A" stroke-width="1" stroke-linejoin="round"/>
+    <!-- An arrow that stands for the WLED bus and points in the direction of the data flow. -->
+    <symbol id="mod_bus_arrow_l" viewBox="0 0 16 11" width="16" height="11" class="mod_arrow">
+      <rect x="0" y="0" width="16" height="11" fill="transparent"/>
+      <polygon points="0,5.5 8,0 8,3 15,3 15,8 8,8 8,11" fill="var(--a_fill)" stroke="var(--a_stroke)" stroke-width="1" stroke-linejoin="round"/>
     </symbol>
+    <symbol id="mod_bus_arrow_r" viewBox="0 0 16 11" width="16" height="11">
+      <use href="#mod_bus_arrow_l" x="0" y="0" transform="rotate(180 8 5.5)"/>
+    </symbol>
+    <!-- A boxed header with bus input and output. -->
     <symbol id="mod_bus_header_v" viewBox="0 0 20 32" width="20" height="32">
-      <rect x="0" y="0" width="20" height="32" rx="1.5" fill="#0E1014"/>
-      <rect x="2" y="2" width="16" height="28" rx="1" fill="#16191F"/>
-      <use href="#mod_bus_arrow" x="2" y="2"/>
-      <use href="#mod_bus_arrow" x="2" y="19" transform="rotate(180 10 24.5)"/>
+      <rect x="0" y="0" width="20" height="32" rx="1.5" fill="var(--bus_hdr_stroke)"/>
+      <rect x="2" y="2" width="16" height="28" rx="1" fill="var(--bus_hdr_fill)"/>
+      <use href="#mod_bus_arrow_l" x="2" y="2"/>
+      <use href="#mod_bus_arrow_r" x="2" y="19"/>
+    </symbol>
+    <symbol id="mod_bus_header_h" viewBox="0 0 32 20" width="32" height="20">
+      <use href="#mod_bus_header_v" x="0" y="0" transform="translate(32 0) rotate(90)"/>
+    </symbol>
+    <!-- Pads with bus input and output. -->
+    <symbol id="mod_bus_pads_v" viewBox="0 0 16 28" width="16" height="28">
+      <rect x="0" y="0" width="16" height="28" fill="transparent"/>
+      <use href="#mod_bus_arrow_l" x="0" y="0"/>
+      <use href="#mod_bus_arrow_r" x="0" y="17"/>
+    </symbol>
+    <symbol id="mod_bus_pads_h" viewBox="0 0 28 16" width="28" height="16">
+      <use href="#mod_bus_pads_v" x="0" y="0" transform="translate(28 0) rotate(90)"/>
+    </symbol>
+    <!-- Bus jumper (placed external on a boxed header). -->
+    <symbol id="mod_bus_jumper_v" viewBox="0 0 20 24" width="20" height="24">
+      <polygon points="1,1 14,1 14,4 18,4 18,1 19,1 19,9 14,9 14,15 19,15 19,23 18,23 18,20 14,20 14,23 1,23" fill="var(--j_color)" stroke="var(--j_shade)" stroke-width="2" stroke-linejoin="round"/>
+      <polyline points="2,3.5 10,3.5 10,20.5 2,20.5" class="mod_bus"/>
+    </symbol>
+    <symbol id="mod_bus_jumper_h" viewBox="0 0 24 20" width="24" height="20">
+      <use href="#mod_bus_jumper_v" x="0" y="0" transform="translate(0 20) rotate(-90)"/>
+    </symbol>
+
+    <!-- RGB pads of a WS2811. -->
+    <symbol id="mod_ws2811_down" viewBox="0 0 20 20" width="20" height="20">
+      <rect x="0" y="0" width="20" height="20" fill="transparent"/>
+      <rect x="0" y="0" width="20" height="10" rx="1" fill="var(--ws_box)"/>
+      <rect x="1" y="12" width="4" height="8" rx="1" fill="var(--ws_red)"/>
+      <rect x="8" y="12" width="4" height="8" rx="1" fill="var(--ws_green)"/>
+      <rect x="15" y="12" width="4" height="8" rx="1" fill="var(--ws_blue)"/>
+    </symbol>
+    <symbol id="mod_ws2811_up" viewBox="0 0 20 20" width="20" height="20">
+      <use href="#mod_ws2811_down" x="0" y="0" transform="translate(0 20) scale(1 -1)"/>
+    </symbol>
+    <!-- RGB LED (WS2812). -->
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="var(--ws_c)" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="var(--ws_c)" stop-opacity="0"/>
+    </radialGradient>
+    <symbol id="mod_ws2812" viewBox="0 0 15 15" width="15" height="15">
+      <rect x="0" y="0" width="15" height="15" rx="2" fill="var(--ws_fill)"/>
+      <circle cx="7.5" cy="7.5" r="13" fill="url(#glow)" style="opacity: var(--ws_lvl)"/>
+      <circle cx="7.5" cy="7.5" r="6.5" fill="#FFFFFF" stroke="var(--ws_stroke)"/>
+      <circle cx="7.5" cy="7.5" r="4.5" fill="#AEB4BC"/>
+      <circle cx="7.5" cy="7.5" r="4.5" fill="var(--ws_c)" style="opacity: calc(0.15 + 0.85 * var(--ws_lvl))"/>
+      <circle cx="6" cy="6.5" r="1.1" fill="var(--ws_red)" opacity="0.8"/>
+      <circle cx="9" cy="6.5" r="1.1" fill="var(--ws_green)" opacity="0.8"/>
+      <circle cx="7.5" cy="9.5" r="1.1" fill="var(--ws_blue)" opacity="0.8"/>
+    </symbol>
+
+    <!-- Switch: Contacts. -->
+    <symbol id="mod_switch_v" viewBox="0 0 9 19" width="9" height="19">
+      <polyline points="4,1.5 4,4.5" fill="none" stroke="var(--s_stroke)" stroke-width="1"/>
+      <circle cx="4" cy="4.5" r="1" fill="var(--s_stroke)"/>
+      <circle cx="4" cy="14.5" r="1" fill="var(--s_stroke)"/>
+      <polyline points="4,14.5 4,17.5" fill="none" stroke="var(--s_stroke)" stroke-width="1"/>
+    </symbol>
+    <symbol id="mod_switch_h" viewBox="0 0 19 9" width="19" height="9">
+      <use href="#mod_switch_v" x="0" y="0" transform="translate(5 -5) rotate(-90 4.5 9.5)"/>
+    </symbol>
+    <!-- Switch: Open. -->
+    <symbol id="mod_switch_v_open" viewBox="0 0 9 19" width="9" height="19">
+      <polyline points="7,4.5 4,14.5" fill="none" stroke="var(--s_stroke)" stroke-width="1"/>
+    </symbol>
+    <symbol id="mod_switch_h_open" viewBox="0 0 19 9" width="19" height="9">
+      <use href="#mod_switch_v_open" x="0" y="0" transform="translate(5 -5) rotate(-90 4.5 9.5)"/>
+    </symbol>
+    <!-- Switch: Closed. -->
+    <symbol id="mod_switch_v_closed" viewBox="0 0 9 19" width="9" height="19">
+      <polyline points="4,4.5 4,14.5" fill="none" stroke="var(--s_stroke)" stroke-width="1"/>
+    </symbol>
+    <symbol id="mod_switch_h_closed" viewBox="0 0 19 9" width="19" height="9">
+      <use href="#mod_switch_v_closed" x="0" y="0" transform="translate(5 -5) rotate(-90 4.5 9.5)"/>
+    </symbol>
+    <!-- Solder jumper: Body. -->
+    <symbol id="mod_jumper_body_v" viewBox="0 0 9 19" width="9" height="19">
+      <rect x="0" y="0" width="9" height="19" rx="1.5" fill="var(--switch_bg)"/>
+      <polyline points="8,10 8,1 1,1 1,10" fill="none" stroke="var(--jumper)" stroke-width="1" stroke-linejoin="round"/>
+      <polyline points="8,13 8,18 1,18 1,13" fill="none" stroke="var(--jumper)" stroke-width="1" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="mod_jumper_body_h" viewBox="0 0 19 9" width="19" height="9">
+      <use href="#mod_jumper_body_v" x="0" y="0" transform="translate(5 -5) rotate(-90 4.5 9.5)"/>
+    </symbol>
+    <!-- Solder jumper. -->
+    <symbol id="mod_jumper_v" viewBox="0 0 9 19" width="9" height="19" class="mod_switch">
+      <use href="#mod_jumper_body_v" x="0" y="0"/>
+      <use href="#mod_switch_v" x="0" y="0"/>
+      <use href="#mod_switch_v_open" x="0" y="0" opacity="var(--switch_open)"/>
+      <use href="#mod_switch_v_closed" x="0" y="0" opacity="var(--switch_closed)"/>
+    </symbol>
+    <symbol id="mod_jumper_h" viewBox="0 0 19 9" width="19" height="9" class="mod_switch">
+      <use href="#mod_jumper_body_h" x="0" y="0"/>
+      <use href="#mod_switch_h" x="0" y="0"/>
+      <use href="#mod_switch_h_open" x="0" y="0" opacity="var(--switch_open)"/>
+      <use href="#mod_switch_h_closed" x="0" y="0" opacity="var(--switch_closed)"/>
+    </symbol>
+    <!-- DIP: Body. -->
+    <symbol id="mod_dip_body_v" viewBox="0 0 9 19" width="9" height="19">
+      <rect x="0" y="0" width="9" height="19" rx="1.5" fill="var(--dip_bg)"/>
+      <rect x="1.5" y="1.5" width="6" height="16" rx="0.8" fill="var(--switch_bg)"/>
+    </symbol>
+    <symbol id="mod_dip_body_h" viewBox="0 0 19 9" width="19" height="9">
+      <use href="#mod_dip_body_v" x="0" y="0" transform="translate(5 -5) rotate(-90 4.5 9.5)"/>
+    </symbol>
+    <!-- DIP: Switch off. -->
+    <symbol id="mod_dip_switch_off_v" viewBox="0 0 9 19" width="9" height="19">
+      <polyline points="2,11 2,17 7,17 7,11" fill="none" stroke="var(--dip)" stroke-width="1" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="mod_dip_switch_off_h" viewBox="0 0 19 9" width="19" height="9">
+      <use href="#mod_dip_switch_off_v" x="0" y="0" transform="translate(5 -5) rotate(-90 4.5 9.5)"/>
+    </symbol>
+    <!-- DIP: Switch on. -->
+    <symbol id="mod_dip_switch_on_v" viewBox="0 0 9 19" width="9" height="19">
+      <use href="#mod_dip_switch_off_v" x="0" y="0" transform="rotate(180 4.5 9.5)"/>
+    </symbol>
+    <symbol id="mod_dip_switch_on_h" viewBox="0 0 19 9" width="19" height="9">
+      <use href="#mod_dip_switch_on_v" x="0" y="0" transform="translate(5 -5) rotate(-90 4.5 9.5)"/>
+    </symbol>
+    <!-- DIP. -->
+    <symbol id="mod_dip_v" viewBox="0 0 9 19" width="9" height="19" class="mod_switch">
+      <use href="#mod_dip_body_v" x="0" y="0"/>
+      <use href="#mod_switch_v" x="0" y="0"/>
+      <use href="#mod_switch_v_open" x="0" y="0" opacity="var(--switch_open)"/>
+      <use href="#mod_dip_switch_off_v" x="0" y="0" opacity="var(--switch_open)"/>
+      <use href="#mod_switch_v_closed" x="0" y="0" opacity="var(--switch_closed)"/>
+      <use href="#mod_dip_switch_on_v" x="0" y="0" opacity="var(--switch_closed)"/>
+    </symbol>
+    <symbol id="mod_dip_h" viewBox="0 0 19 9" width="19" height="9" class="mod_switch">
+      <use href="#mod_dip_body_h" x="0" y="0"/>
+      <use href="#mod_switch_h" x="0" y="0"/>
+      <use href="#mod_switch_h_open" x="0" y="0" opacity="var(--switch_open)"/>
+      <use href="#mod_dip_switch_off_h" x="0" y="0" opacity="var(--switch_open)"/>
+      <use href="#mod_switch_h_closed" x="0" y="0" opacity="var(--switch_closed)"/>
+      <use href="#mod_dip_switch_on_h" x="0" y="0" opacity="var(--switch_closed)"/>
+    </symbol>
+
+    <!-- MLL* button. -->
+    <symbol id="mod_button_101" viewBox="0 0 20 28" width="20" height="28">
+      <rect x="0" y="0" width="20" height="28" rx="1" fill="var(--b_color)"/>
+      <circle cx="10" cy="6" r="3" fill="var(--ws_red)"/>
+      <rect x="0" y="11" width="20" height="17" rx="1" fill="var(--b_shade)"/>
+      <rect x="2.5" y="13.5" width="15" height="12" fill="var(--b_color)"/>
+      <line x1="0" y1="11" x2="2.5" y2="13.5" stroke="var(--b_color)" stroke-width="0.5"/>
+      <line x1="20" y1="11" x2="17.5" y2="13.5" stroke="var(--b_color)" stroke-width="0.5"/>
+      <line x1="0" y1="28" x2="2.5" y2="25.5" stroke="var(--b_color)" stroke-width="0.5"/>
+      <line x1="20" y1="28" x2="17.5" y2="25.5" stroke="var(--b_color)" stroke-width="0.5"/>
+    </symbol>
+    <symbol id="mod_button_102" viewBox="0 0 15 15" width="15" height="15">
+      <rect x="0" y="0" width="15" height="15" rx="1" fill="var(--button_metal)"/>
+      <circle cx="7.5" cy="7.5" r="4.5" fill="var(--button_black)"/>
     </symbol>
   </defs>
 </svg>
