@@ -1,20 +1,115 @@
 {
-  "about": "MobaLedLib hardware modules for a chain view. Not from the Excel workbook: a deliberate exception, the facts come from wiki.mobaledlib.de (source per module). Nothing here changes LEDs_AutoProg.h. 'unconfirmed' lists what no source confirms yet. Ports are the data-port ids in the SVG. 'leds' is how many LED numbers the module takes in the chain, 'channels' how many single outputs (3 per WS2811). A signal's 'drives' says, per workbook signal macro, which output lights each lamp: Cn is the n-th single output from the macro's LED (WS2811), Ln the n-th WS2812 after it; found by running each macro in the simulator (issue #19). 'aspects' names the signal aspect of each input state (state n: input InCh+n, for Bin macros the binary value n); from the catalog descriptions where they name them, otherwise from the lamps each state lights.",
+  "about": [
+    "MobaLedLib hardware modules for a chain view.",
+    "- Not from the Excel workbook: a deliberate exception, the facts come from wiki.mobaledlib.de (source per module).",
+    "- Nothing here changes LEDs_AutoProg.h.",
+    "",
+    "Field description:",
+    "- id: Unique module name.",
+    "- name: Module dscription.",
+    "- svg: <module file name>.svg",
+    "- category: See the 'categories' group",
+    "- leds: How many LED numbers the module takes in the chain.",
+    "- channels: How many single outputs (3 per WS2811).",
+    "- sections: ?",
+    "- ports: The data-ports in the order of the internal chain.",
+    "  - id: Unique (within the module) port name.",
+    "  - kind: See the 'port-kinds' group.",
+    "  - direction: See the 'port-directions group.",
+    "  - path: The port where the jumper path connects to.",
+    "- facts: Lists what is confirmed.",
+    "- drives: A signal's 'drives' says, per workbook signal macro, which output lights each lamp:",
+    "          Cn is the n-th single output from the macro's LED (WS2811), Ln the n-th WS2812 after it;",
+    "          Found by running each macro in the simulator (issue #19).",
+    "  - aspects: Names the signal aspect of each input state (state n: input InCh+n, for Bin macros the binary value n);",
+    "             from the catalog descriptions where they name them, otherwise from the lamps each state lights."
+    "- unconfirmed: Lists what no source confirms yet.",
+    "- source: Links to information sources.",
+    ""
+  ],
   "categories": {
-    "led": { "name": "LED module", "color": "#F5C76A" },
-    "splitter": { "name": "Splitter", "color": "#5BD48A" },
-    "controller": { "name": "Controller", "color": "#5BD48A" },
-    "light": { "name": "Light", "color": "#F5C76A" },
-    "signal": { "name": "Signal", "color": "#FF7A6B" }
+    "led": { "name": "LED module", "desc": "Module with WS2811 or WS2812 chips.", "color": "#F5C76A" },
+    "splitter": { "name": "Splitter", "desc": "Module to split the WS bus.", "color": "#5BD48A" },
+    "controller": { "name": "Controller", "desc": "Arduino. Start of WS bus.", "color": "#5BD48A" },
+    "light": { "name": "Light", "desc": "?", "color": "#F5C76A" },
+    "signal": { "name": "Signal", "desc": "Train track signal.", "color": "#FF7A6B" }
   },
-  "connectors": {
-    "wanne6": {
-      "name": "6-pin box header (Wannenstecker)",
-      "pins": { "1": "+5V", "2": "data out (to the LEDs)", "3": "GND", "4": "data return (back to the splitter)", "5": "GND", "6": "+12V (optional)" },
-      "source": "https://wiki.mobaledlib.de/anleitungen/bauanleitungen/verteilerplatine_200de"
-    }
-  },
+  "port-kinds": { "bus_in", "bus_out", "bus_io", "hb_in", "hb_out", "single_leds", "jumper", "dip" },
+  "port-directions": { "input", "output", "io" },
+
   "modules": [
+    {
+      "id": "mll295",
+      "name": "TinyHouse (295)",
+      "svg": "mll295.svg",
+      "category": "led",
+      "leds": 3,
+      "channels": 9,
+      "ports": [
+        { "id": "in", "kind": "bus_io", "direction": "io" },
+        { "id": "led1", "kind": "single_leds", "channels": 3 },
+        { "id": "led2", "kind": "single_leds", "channels": 3 },
+        { "id": "led3", "kind": "bus_io", "direction": "io" },
+        { "id": "dip3", "kind": "jumper", "path": "hb-out" },
+        { "id": "led4", "kind": "bus_io", "direction": "io" },
+        { "id": "dip4", "kind": "jumper", "path": "hb-out" },
+        { "id": "led5", "kind": "bus_io", "direction": "io" },
+        { "id": "dip5", "kind": "jumper", "path": "hb-out" },
+        { "id": "hb-out", "kind": "hb_out", "channels": 3 }
+      ],
+      "facts": [
+        "Six single LED outputs (LED1, LED2 each with R, G, B).",
+        "Splitter with three bus ports (LED3-LED5).",
+        "Onboard RGB heartbeat LED at the end of the bus.",
+        "Three solder jumpers (NoLED, Skip4+5, Skip5), disabling all following ports."
+      ],
+      "unconfirmed": [
+        "Single LED ports for 'led1' and 'led2'?",
+        "Input and output ports for each arrow?",
+      ],
+      "source": ["https://wiki.mobaledlib.de/anleitungen/bauanleitungen/295_tinyhouse"]
+    },
+    {
+      "id": "ws2811",
+      "name": "WS2811 breakout",
+      "svg": "ws2811.svg",
+      "category": "led",
+      "leds": 1,
+      "channels": 3,
+      "ports": [
+        { "id": "bus", "kind": "bus_io", "direction": "io" },
+        { "id": "led", "kind": "single_leds", "channels": 3 },
+      ],
+      "facts": [
+        "WS2811 chip on a breakout board.",
+        "Three constant-current outputs of 18.5 mA."
+      ],
+      "unconfirmed": [
+        "Single LED ports for 'led'?",
+        "Input and output ports for each arrow?",
+        "Order RGB or GRB?",
+      ],
+      "source": ["https://wiki.mobaledlib.de/hilfestellungen/ws2811"]
+    },
+    {
+      "id": "ws2812",
+      "name": "WS2812",
+      "svg": "ws2812.svg",
+      "category": "led",
+      "leds": 1,
+      "channels": 3,
+      "ports": [
+        { "id": "led_r", "kind": "channel", "channel": 1 },
+        { "id": "led_g", "kind": "channel", "channel": 2 },
+        { "id": "led_b", "kind": "channel", "channel": 3 },
+      ],
+      "unconfirmed": [
+        "Single LED ports?",
+        "Order RGB or GRB?",
+        "How to design the arrows? Size smaller?",
+      ],
+      "source": ["https://wiki.mobaledlib.de/start"]
+    },
     {
       "id": "mll101",
       "name": "LichtMaschine Classic (101)",
@@ -158,72 +253,6 @@
       ],
       "unconfirmed": ["outputs 13-24 on the upper terminal row"],
       "source": ["https://wiki.mobaledlib.de/anleitungen/bauanleitungen/521de_single_connector_v2"]
-    },
-    {
-      "id": "mll295",
-      "name": "TinyHouse (295)",
-      "svg": "mll295.svg",
-      "category": "led",
-      "channels": 6,
-      "ports": [
-        { "id": "in", "kind": "wanne6", "direction": "in" },
-        { "id": "led1", "kind": "single-outputs", "channels": 3 },
-        { "id": "led2", "kind": "single-outputs", "channels": 3 },
-        { "id": "rgb3", "kind": "rgb-output", "direction": "out-return" },
-        { "id": "rgb4", "kind": "rgb-output", "direction": "out-return" },
-        { "id": "rgb5", "kind": "rgb-output", "direction": "out-return" },
-        { "id": "heartbeat", "kind": "heartbeat-led" }
-      ],
-      "facts": [
-        "six single LED outputs (LED1, LED2: R+, G+, B+), 5V or 12V per group of three by a solder jumper",
-        "three RGB outputs (LED3-LED5: 5V, GND, data in/out), each with a solder jumper (NoLED, Skip4+5, ...); a jumper disables all following outputs, so fill them from right to left",
-        "an onboard RGB heartbeat LED at the end of the data bus"
-      ],
-      "unconfirmed": [
-        "number of LED numbers taken (depends on what is connected to LED3-LED5)",
-        "the vertical pin row next to the input (5V DI GN DO GN 12V) is not drawn"
-      ],
-      "source": ["https://wiki.mobaledlib.de/anleitungen/bauanleitungen/295_tinyhouse"]
-    },
-    {
-      "id": "ws2811",
-      "name": "WS2811 breakout",
-      "svg": "ws2811.svg",
-      "category": "led",
-      "leds": 1,
-      "channels": 3,
-      "ports": [
-        { "id": "out", "kind": "data", "direction": "out" },
-        { "id": "5v", "kind": "power" },
-        { "id": "gnd", "kind": "power" },
-        { "id": "led_r", "kind": "channel", "channel": 1 },
-        { "id": "led_g", "kind": "channel", "channel": 2 },
-        { "id": "led_b", "kind": "channel", "channel": 3 },
-        { "id": "led_plus", "kind": "common-plus" }
-      ],
-      "facts": [
-        "single WorldSemi WS2811B board, 5 V, sold as a breakaway panel of 10 x 10",
-        "front: LED pads B, G, +, R (left, top to bottom); +, DO, - (right)"
-      ],
-      "unconfirmed": [
-        "where DI is (not on the front; probably the back)",
-        "which pad gets which byte of the LED (some WS2811 variants use G-R-B order)"
-      ],
-      "source": ["photo of the board (owner)"]
-    },
-    {
-      "id": "ws2812",
-      "name": "WS2812",
-      "svg": "ws2812.svg",
-      "category": "led",
-      "leds": 1,
-      "channels": 3,
-      "ports": [
-        { "id": "in", "kind": "data", "direction": "in" },
-        { "id": "out", "kind": "data", "direction": "out" }
-      ],
-      "facts": ["RGB LED with an integrated WS2811 chip; three constant-current outputs of 18.5 mA"],
-      "source": ["https://wiki.mobaledlib.de/start"]
     },
     {
       "id": "led",
